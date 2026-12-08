@@ -92,3 +92,15 @@ body.ura-mode .board-cell.event-cell{background:linear-gradient(145deg,#f8eded,#
 
 .piece-marker.me{outline:3px solid #304334;outline-offset:0}
 #roomTurnText{font-size:1.02rem;font-weight:800;color:var(--ink)}
+
+/* FontAwesomeアイコンの余白（CDNが読めなくても文言だけで意味が通る） */
+.eyebrow .fa-solid{margin-right:6px}
+.primary-button .fa-solid,.ghost-button .fa-solid{margin-right:7px}
+
+/* タイトルページの部屋カード */
+.home-room{max-width:640px;margin:36px auto 0;text-align:left}
+.room-mode-toggle{display:flex;gap:8px;margin-top:12px}
+.room-mode-btn{flex:1;border:1px solid var(--line);background:#fff;color:var(--muted);border-radius:13px;padding:11px 10px;font-weight:800;transition:background .15s,color .15s}
+.room-mode-btn .fa-solid{margin-right:6px}
+.room-mode-btn.selected{background:var(--green);color:#fff;border-color:transparent}
+.room-mode-btn.life.selected{background:#bd829a}

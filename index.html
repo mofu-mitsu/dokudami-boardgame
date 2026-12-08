@@ -13,6 +13,7 @@
   <meta name="twitter:card" content="summary_large_image">
   <title>ドクダミすごろく</title>
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
 </head>
 <body class="home-page">
   <div class="garden" aria-hidden="true" id="garden"></div>
@@ -34,8 +35,30 @@
         <span class="mode-link">遊びに行く →</span>
       </a>
     </div>
+    <section class="save-card room-card home-room" id="roomCard">
+      <p class="eyebrow"><i class="fa-solid fa-users" aria-hidden="true"></i> ROOM PLAY</p>
+      <h2>部屋で一緒に遊ぶ</h2>
+      <p class="small-note" id="roomStatus">部屋を作るか、部屋コードと合言葉で参加できるよ。招待URLを送れば、合言葉なしでも入れるよ。</p>
+      <div class="room-mode-toggle" role="group" aria-label="遊ぶゲームを選ぶ">
+        <button class="room-mode-btn life selected" type="button" data-mode="life" aria-pressed="true"><i class="fa-solid fa-dice" aria-hidden="true"></i> 人生ゲーム</button>
+        <button class="room-mode-btn job" type="button" data-mode="job" aria-pressed="false"><i class="fa-solid fa-briefcase" aria-hidden="true"></i> 就活すごろく</button>
+      </div>
+      <div class="save-row">
+        <input id="roomName" type="text" placeholder="名前を入力してね" maxlength="20" autocomplete="off">
+      </div>
+      <div class="save-row">
+        <input id="roomPassword" type="text" placeholder="合言葉（部屋を作る用）" maxlength="30" autocomplete="off">
+        <button class="primary-button" id="roomCreateBtn" type="button"><i class="fa-solid fa-door-open" aria-hidden="true"></i> 部屋を作る</button>
+      </div>
+      <div class="save-row">
+        <input id="roomCode" type="text" placeholder="部屋コード（6文字）" maxlength="6" autocomplete="off">
+        <input id="roomJoinPassword" type="text" placeholder="合言葉" maxlength="30" autocomplete="off">
+        <button class="ghost-button" id="roomJoinBtn" type="button"><i class="fa-solid fa-right-to-bracket" aria-hidden="true"></i> 部屋に入る</button>
+      </div>
+    </section>
     <p class="home-foot">ひと息ついて、ころころ進もう。</p>
   </main>
+  <script src="save.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

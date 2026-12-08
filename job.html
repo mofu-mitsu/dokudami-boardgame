@@ -6,6 +6,7 @@
   <meta name="theme-color" content="#edf4e7">
   <title>就活すごろく｜ドクダミすごろく</title>
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
 </head>
 <body class="game-page job-page">
   <header class="game-header">
@@ -38,22 +39,22 @@
       </section>
       <section class="mini-status"><span>現在地</span><strong id="positionText">START / 0</strong><span class="mini-progress"><i id="progressBar"></i></span></section>
       <section class="save-card" id="saveCard">
-        <p class="eyebrow">SAVE &amp; RESUME</p>
+        <p class="eyebrow"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> SAVE &amp; RESUME</p>
         <h2>続きから遊ぶ</h2>
         <p class="small-note" id="saveStatus">サーバー確認中……</p>
         <div class="save-row">
           <input id="saveName" type="text" placeholder="名前を入力してね" maxlength="20" autocomplete="off">
-          <button class="primary-button" id="saveRegisterBtn" type="button">登録する</button>
+          <button class="primary-button" id="saveRegisterBtn" type="button"><i class="fa-solid fa-user-plus" aria-hidden="true"></i> 登録する</button>
         </div>
         <div class="save-row">
           <input id="saveCode" type="text" placeholder="参加コード（6文字）" maxlength="6" autocomplete="off">
-          <button class="ghost-button" id="saveResumeBtn" type="button">続きから</button>
+          <button class="ghost-button" id="saveResumeBtn" type="button"><i class="fa-solid fa-play" aria-hidden="true"></i> 続きから</button>
         </div>
-        <button class="ghost-button" id="saveNowBtn" type="button">💾 いま保存する</button>
+        <button class="ghost-button" id="saveNowBtn" type="button"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> いま保存する</button>
         <p class="small-note">サーバーが動いているときは参加コードで別端末からも続きが遊べるよ。サーバーが止まっているときはこの端末だけに保存するよ。</p>
       </section>
       <section class="save-card room-card" id="roomCard">
-        <p class="eyebrow">ROOM PLAY</p>
+        <p class="eyebrow"><i class="fa-solid fa-users" aria-hidden="true"></i> ROOM PLAY</p>
         <h2>部屋で一緒に遊ぶ</h2>
         <p class="small-note" id="roomStatus">部屋を作るか、部屋コードと合言葉で参加できるよ。招待URLを送れば、合言葉なしでも入れるよ。</p>
         <div class="save-row">
@@ -61,22 +62,22 @@
         </div>
         <div class="save-row">
           <input id="roomPassword" type="text" placeholder="合言葉（部屋を作る用）" maxlength="30" autocomplete="off">
-          <button class="primary-button" id="roomCreateBtn" type="button">部屋を作る</button>
+          <button class="primary-button" id="roomCreateBtn" type="button"><i class="fa-solid fa-door-open" aria-hidden="true"></i> 部屋を作る</button>
         </div>
         <div class="save-row">
           <input id="roomCode" type="text" placeholder="部屋コード（6文字）" maxlength="6" autocomplete="off">
           <input id="roomJoinPassword" type="text" placeholder="合言葉" maxlength="30" autocomplete="off">
-          <button class="ghost-button" id="roomJoinBtn" type="button">部屋に入る</button>
+          <button class="ghost-button" id="roomJoinBtn" type="button"><i class="fa-solid fa-right-to-bracket" aria-hidden="true"></i> 部屋に入る</button>
         </div>
         <div id="roomPanel" hidden>
           <p class="small-note">部屋コード：<strong id="roomCodeText"></strong>（参加中：<span id="roomCountText">-</span>人）</p>
           <div class="save-row">
             <input id="roomInviteUrl" type="text" readonly placeholder="招待URL（部屋を作った人だけ）">
-            <button class="ghost-button" id="roomCopyBtn" type="button">コピー</button>
+            <button class="ghost-button" id="roomCopyBtn" type="button"><i class="fa-solid fa-link" aria-hidden="true"></i> コピー</button>
           </div>
           <ul class="room-players" id="roomPlayers"></ul>
           <p class="small-note" id="roomTurnText"></p>
-          <button class="ghost-button" id="roomLeaveBtn" type="button">部屋を出る</button>
+          <button class="ghost-button" id="roomLeaveBtn" type="button"><i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i> 部屋を出る</button>
         </div>
       </section>
     </aside>

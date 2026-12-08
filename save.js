@@ -299,7 +299,7 @@
 // ドクダミすごろく 部屋（ルーム）クライアント
 //
 // DokudamiSave と同じ GAS Webアプリに、部屋の作成・参加・同期を足す。
-//  - create(name, password) … 部屋を作り、作成者が player 0 になる
+//  - create(name, password, modeOpt) … 部屋を作り、作成者が player 0 になる（modeOpt は盤面のないタイトルページ用）
 //  - join(roomCode, name, {password | inviteToken}) … 合言葉か招待トークンで参加
 //  - fetchState() … 部屋の全員の状態を取得（GET ?action=room）
 //  - move(state) … 自分の手番の結果を送り、ターンを次へ回す（room_move）
@@ -352,7 +352,7 @@
     catch (e) { return null; }
   }
   function storeSession() {
-    if (!session) return;
+    if (!session || !session.mode) return; // モード未確定の間は書かない（確定後に fetchState が保存する）
     try { localStorage.setItem(ROOM_KEY_PREFIX + session.mode, JSON.stringify(session)); } catch (e) {}
   }
   function clearSession() {
@@ -383,6 +383,7 @@
       .then(function (d) {
         if (!d || !d.ok) throw new Error((d && d.error) || "部屋の状態を取れなかったよ");
         room = d;
+        if (!session.mode && d.mode) session.mode = d.mode;
         session.player_index = d.you_index;
         if (d.turn_index !== d.you_index) turnSpent = false;
         storeSession();
@@ -392,12 +393,13 @@
       });
   }
 
-  function create(name, password) {
+  function create(name, password, modeOpt) {
     name = (name || "").trim();
     if (!name) return Promise.reject(new Error("名前を入れてね"));
     if (!password) return Promise.reject(new Error("合言葉を決めてね"));
-    var mode = pageMode();
-    if (!mode) return Promise.reject(new Error("このページでは部屋を作れないよ"));
+    // ゲームページでは盤面からモードが決まる。タイトルページでは modeOpt で選ぶ
+    var mode = modeOpt || pageMode();
+    if (mode !== "job" && mode !== "life") return Promise.reject(new Error("このページでは部屋を作れないよ"));
     return post({ action: "create_room", name: name, mode: mode, password: password })
       .then(function (d) {
         if (!d || !d.ok) throw new Error("部屋を作れなかったよ");
@@ -419,8 +421,9 @@
     name = (name || "").trim();
     if (!roomCode) return Promise.reject(new Error("部屋コードを入れてね"));
     if (!name) return Promise.reject(new Error("名前を入れてね"));
-    var mode = pageMode();
-    if (!mode) return Promise.reject(new Error("このページでは部屋に入れないよ"));
+    // モードは参加リクエストには要らない。分からない場合（タイトルページから等）は
+    // null のまま参加し、直後の fetchState でサーバーが返す部屋のモードに確定させる
+    var mode = opts.mode || pageMode() || null;
     var body = { action: "join_room", room_code: roomCode, name: name };
     if (opts.inviteToken) body.invite_token = opts.inviteToken;
     if (opts.password) body.password = opts.password;
@@ -645,6 +648,112 @@
     document.addEventListener("DOMContentLoaded", bindRoomUI);
   } else {
     bindRoomUI();
+  }
+
+  // ==== タイトルページ（index.html）の部屋カード ====
+  // 盤面のないページ用。モードを選んで部屋を作る／入ると、セッションを
+  // localStorage に保存したうえで、そのモードのゲームページへ移動する。
+  // 移動先のゲームページは既存のセッション復帰処理でそのまま部屋に入る。
+  function gamePageFor(mode) { return mode === "job" ? "job.html" : "life.html"; }
+
+  function bindTitleRoomUI() {
+    if (pageMode()) return; // ゲームページでは bindRoomUI が担当
+    if (!document.getElementById("roomCard")) return;
+    var nameInput = document.getElementById("roomName");
+    var passInput = document.getElementById("roomPassword");
+    var createBtn = document.getElementById("roomCreateBtn");
+    var codeInput = document.getElementById("roomCode");
+    var joinPassInput = document.getElementById("roomJoinPassword");
+    var joinBtn = document.getElementById("roomJoinBtn");
+    var savedUser = window.DokudamiSave && window.DokudamiSave.getUser();
+
+    var selMode = "life"; // 既定は人生ゲーム
+    var modeBtns = document.querySelectorAll(".room-mode-btn");
+    function paintMode() {
+      modeBtns.forEach(function (b) {
+        var on = b.getAttribute("data-mode") === selMode;
+        b.setAttribute("aria-pressed", on ? "true" : "false");
+        b.classList.toggle("selected", on);
+      });
+    }
+    modeBtns.forEach(function (b) {
+      b.addEventListener("click", function () {
+        selMode = b.getAttribute("data-mode") || "life";
+        paintMode();
+      });
+    });
+    paintMode();
+
+    function goRoom(state) {
+      var m = (state && state.mode) || selMode;
+      location.href = gamePageFor(m);
+    }
+
+    if (createBtn) createBtn.addEventListener("click", function () {
+      setRoomStatus("部屋を作ってるよ……");
+      create(nameInput ? nameInput.value : "", passInput ? passInput.value : "", selMode)
+        .then(function (state) {
+          setRoomStatus("部屋ができたよ！ゲームページへ移動するね");
+          goRoom(state);
+        })
+        .catch(function (e) { setRoomStatus(e.message || "部屋を作れなかったよ"); });
+    });
+    if (joinBtn) joinBtn.addEventListener("click", function () {
+      var code = codeInput ? codeInput.value : "";
+      var pw = joinPassInput ? joinPassInput.value : "";
+      var opts = {};
+      if (pw) opts.password = pw;
+      else if (pendingInvite && pendingInvite.room_code === (code || "").trim().toUpperCase()) {
+        opts.inviteToken = pendingInvite.invite_token;
+      }
+      // モードは opts に入れない。参加後の状態取得でサーバーが部屋のモードを返すので、
+      // 選んだモードと部屋の実モードが食い違っても正しいページへ移動できる
+      setRoomStatus("部屋を探してるよ……");
+      join(code, nameInput ? nameInput.value : "", opts)
+        .then(function (state) {
+          setRoomStatus("部屋に入れたよ！ゲームページへ移動するね");
+          goRoom(state);
+        })
+        .catch(function (e) { setRoomStatus(e.message || "部屋に入れなかったよ"); });
+    });
+
+    // 招待URL（?room=CODE&key=TOKEN）でタイトルページを開いた場合。
+    // 部屋のモードは参加してみるまで分からない（join_room はモードを返さない）が、
+    // 参加直後の状態取得（GET room）でサーバーが教えてくれるので、
+    // そのモードのゲームページへそのまま案内できる。
+    var params = null;
+    try { params = new URLSearchParams(location.search); } catch (e) {}
+    var invRoom = params && params.get("room");
+    var invKey = params && params.get("key");
+    if (invRoom && invKey) {
+      pendingInvite = { room_code: invRoom.toUpperCase(), invite_token: invKey };
+      if (codeInput) codeInput.value = pendingInvite.room_code;
+      // 参加済みの部屋なら、保存先キーからモードが分かるのでそのまま移動する
+      var joinedMode = null;
+      ["life", "job"].forEach(function (m) {
+        var sv = loadSession(m);
+        if (sv && sv.room_code === pendingInvite.room_code) joinedMode = m;
+      });
+      if (joinedMode) {
+        setRoomStatus("参加済みの部屋だよ。ゲームページへ移動するね");
+        location.href = gamePageFor(joinedMode);
+        return;
+      }
+      if (savedUser && savedUser.name) {
+        setRoomStatus("招待から部屋に入ってるよ……");
+        join(pendingInvite.room_code, savedUser.name, { inviteToken: invKey })
+          .then(function (state) { goRoom(state); })
+          .catch(function () { setRoomStatus("招待で入れなかったよ。合言葉で試してみてね"); });
+      } else {
+        setRoomStatus("招待が届いてるよ。名前を入れて「部屋に入る」を押してね");
+      }
+    }
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", bindTitleRoomUI);
+  } else {
+    bindTitleRoomUI();
   }
 
   window.DokudamiRoom = {
