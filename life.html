@@ -10,7 +10,7 @@
 <body class="game-page life-page">
   <header class="game-header">
     <a class="back-link" href="index.html">← タイトルへ</a>
-    <div><p class="eyebrow">LIFE & LUCK MODE</p><h1>人生ゲーム</h1></div>
+    <div><p class="eyebrow">LIFE & LUCK MODE</p><h1 class="logo-image-wrap"><img class="logo-image" src="life-logo.png" alt="人生ゲーム｜ドクダミすごろく"></h1></div>
     <div class="player-count">🎀 のんびりプレイ</div>
   </header>
   <div class="mission-bar" id="lifeMissionBar" aria-live="polite"><span class="mission-bar-kicker">LIFE EVENT</span><strong id="lifeMissionBarTitle">新しい人生のスタート！</strong><span class="mission-bar-text" id="lifeMissionBarText">サイコロを振って、いろんなイベントに出会おう。</span></div>
@@ -39,7 +39,7 @@
         <h2>続きから遊ぶ</h2>
         <p class="small-note" id="saveStatus">サーバー確認中……</p>
         <div class="save-row">
-          <input id="saveName" type="text" placeholder="名前（例：みつき）" maxlength="20" autocomplete="off">
+          <input id="saveName" type="text" placeholder="名前を入力してね" maxlength="20" autocomplete="off">
           <button class="primary-button" id="saveRegisterBtn" type="button">登録する</button>
         </div>
         <div class="save-row">
@@ -54,7 +54,7 @@
         <h2>部屋で一緒に遊ぶ</h2>
         <p class="small-note" id="roomStatus">部屋を作るか、部屋コードと合言葉で参加できるよ。招待URLを送れば、合言葉なしでも入れるよ。</p>
         <div class="save-row">
-          <input id="roomName" type="text" placeholder="名前（例：みつき）" maxlength="20" autocomplete="off">
+          <input id="roomName" type="text" placeholder="名前を入力してね" maxlength="20" autocomplete="off">
         </div>
         <div class="save-row">
           <input id="roomPassword" type="text" placeholder="合言葉（部屋を作る用）" maxlength="30" autocomplete="off">

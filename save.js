@@ -249,7 +249,6 @@
     var codeInput = document.getElementById("saveCode");
     var resumeBtn = document.getElementById("saveResumeBtn");
     var nowBtn = document.getElementById("saveNowBtn");
-    if (nameInput && user) nameInput.value = user.name;
     if (codeInput && user) codeInput.value = user.join_code;
     if (regBtn) regBtn.addEventListener("click", function () {
       setStatus("登録中……");
@@ -262,7 +261,6 @@
     if (resumeBtn) resumeBtn.addEventListener("click", function () {
       setStatus("続きを探してるよ……");
       resume(codeInput ? codeInput.value : "").then(function (u) {
-        if (nameInput) nameInput.value = u.name;
         setStatus(u.name + "さん、おかえり！このページを読み込み直すと続きから遊べるよ");
         setTimeout(function () { location.reload(); }, 1200);
       }).catch(function (e) { setStatus(e.message || "続きが見つからなかったよ"); });
@@ -562,9 +560,7 @@
     var copyBtn = document.getElementById("roomCopyBtn");
     var leaveBtn = document.getElementById("roomLeaveBtn");
 
-    // 単独プレイで登録済みの名前があれば流用する
     var savedUser = window.DokudamiSave && window.DokudamiSave.getUser();
-    if (nameInput && savedUser && savedUser.name) nameInput.value = savedUser.name;
 
     if (createBtn) createBtn.addEventListener("click", function () {
       setRoomStatus("部屋を作ってるよ……");
