@@ -81,7 +81,7 @@ body.ura-mode .board-cell.event-cell{background:linear-gradient(145deg,#f8eded,#
 .room-players li.turn{border-color:#d5a94b;background:#fdf6e0;font-weight:700}
 .room-players .rp-pos{color:var(--muted);white-space:nowrap}
 .cell-pieces{position:absolute;left:4px;bottom:4px;display:flex;gap:2px;z-index:2}
-.piece-marker{font-size:.52rem;font-weight:900;color:#fff;border-radius:7px;padding:2px 4px;line-height:1.25;box-shadow:0 1px 3px #0003;white-space:nowrap}
+.piece-marker{font-size:.85rem;font-weight:900;color:#fff;border-radius:999px;padding:2px 5px;line-height:1.3;box-shadow:0 1px 3px #0003;white-space:nowrap;border:2px solid #fff}
 .piece-0{background:#d5a94b}
 .piece-1{background:#4e8653}
 .piece-2{background:#4a6fa5}
@@ -89,3 +89,6 @@ body.ura-mode .board-cell.event-cell{background:linear-gradient(145deg,#f8eded,#
 .piece-4{background:#7a5fa0}
 .piece-5{background:#3f8f8a}
 .piece-marker.turn{box-shadow:0 0 0 2px #fff,0 0 0 4px #d5a94b}
+
+.piece-marker.me{outline:3px solid #304334;outline-offset:0}
+#roomTurnText{font-size:1.02rem;font-weight:800;color:var(--ink)}

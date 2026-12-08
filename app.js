@@ -196,8 +196,8 @@
         byPos[posKey].forEach((idx)=>{
           const p=view.players[idx];
           const m=document.createElement("span");
-          m.className="piece-marker piece-"+(idx%6)+(idx===view.turn_index?" turn":"");
-          m.textContent=(idx===view.you_index)?"YOU":String(p.name||("P"+(idx+1))).slice(0,3);
+          m.className="piece-marker piece-"+(idx%6)+(idx===view.turn_index?" turn":"")+(idx===view.you_index?" me":"");
+          m.textContent=["🐱","🐶","🐰","🦊","🐻","🐼"][idx%6];
           m.title=p.name||"";
           wrap.appendChild(m);
         });

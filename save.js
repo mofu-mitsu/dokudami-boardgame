@@ -511,6 +511,8 @@
 
   // ==== 部屋カードのUI ====
 
+  var PIECE_ICONS = ["🐱", "🐶", "🐰", "🦊", "🐻", "🐼"];
+
   function renderPanel() {
     var panel = document.getElementById("roomPanel");
     if (!panel) return;
@@ -518,6 +520,8 @@
     panel.hidden = false;
     var codeEl = document.getElementById("roomCodeText");
     if (codeEl) codeEl.textContent = session.room_code;
+    var countEl = document.getElementById("roomCountText");
+    if (countEl) countEl.textContent = room ? String(room.players.length) : "-";
     var urlEl = document.getElementById("roomInviteUrl");
     if (urlEl) urlEl.value = inviteUrl();
     var list = document.getElementById("roomPlayers");
@@ -527,7 +531,7 @@
         var li = document.createElement("li");
         if (i === room.turn_index) li.className = "turn";
         var left = document.createElement("span");
-        left.textContent = (i === room.you_index ? "⭐ " : "") + (p.name || ("プレイヤー" + (i + 1))) +
+        left.textContent = PIECE_ICONS[i % PIECE_ICONS.length] + " " + (i === room.you_index ? "⭐ " : "") + (p.name || ("プレイヤー" + (i + 1))) +
           (i === room.turn_index ? "（ターン中）" : "");
         var right = document.createElement("span");
         right.className = "rp-pos";
@@ -540,10 +544,10 @@
     var turnEl = document.getElementById("roomTurnText");
     if (turnEl && room) {
       if (room.turn_index === room.you_index) {
-        turnEl.textContent = "🎲 あなたのターンだよ！";
+        turnEl.textContent = "🎲 あなたのターンです！";
       } else {
         var cur = room.players[room.turn_index];
-        turnEl.textContent = "いまは " + (cur ? cur.name : "相手") + " さんのターン";
+        turnEl.textContent = (cur ? PIECE_ICONS[room.turn_index % PIECE_ICONS.length] + " " : "") + (cur ? cur.name : "相手") + "さんのターンです";
       }
     }
   }
