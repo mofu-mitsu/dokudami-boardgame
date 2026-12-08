@@ -178,11 +178,71 @@
         }
       }
     }
+    // 部屋モード中は全プレイヤーのコマをマスに重ねて表示する
+    const view=(window.DokudamiRoom&&window.DokudamiRoom.getView)?window.DokudamiRoom.getView():null;
+    if(view&&view.active&&view.players&&view.players.length){
+      const cells2=board.querySelectorAll(".board-cell:not(.flower-cell)");
+      const byPos={};
+      view.players.forEach((p,idx)=>{
+        const pos=(p.state&&typeof p.state.position==="number")?p.state.position:0;
+        if(!byPos[pos])byPos[pos]=[];
+        byPos[pos].push(idx);
+      });
+      Object.keys(byPos).forEach((posKey)=>{
+        const cell=cells2[Number(posKey)];
+        if(!cell)return;
+        const wrap=document.createElement("span");
+        wrap.className="cell-pieces";
+        byPos[posKey].forEach((idx)=>{
+          const p=view.players[idx];
+          const m=document.createElement("span");
+          m.className="piece-marker piece-"+(idx%6)+(idx===view.turn_index?" turn":"");
+          m.textContent=(idx===view.you_index)?"YOU":String(p.name||("P"+(idx+1))).slice(0,3);
+          m.title=p.name||"";
+          wrap.appendChild(m);
+        });
+        cell.appendChild(wrap);
+      });
+    }
     requestAnimationFrame(()=>drawRoute(board));
   }
   const job = {position:0,busy:false,skip:false};
   const life = {position:0,busy:false};
   const jobLast = () => jobBoardSpaces.length-1;
+  // ==== 部屋（ルーム）連携 ====
+  // 部屋モード中は、自分の手番が終わるタイミング（ミッションを閉じたとき）に
+  // DokudamiRoom.move で最終状態を送る。途中の状態変化（イベントでの前後移動など）は
+  // 送らず、1手番＝1回の move にまとめる。
+  const roomView = () => (window.DokudamiRoom&&window.DokudamiRoom.getView)?window.DokudamiRoom.getView():null;
+  const roomActive = () => { const v=roomView(); return !!(v&&v.active); };
+  const roomMyTurn = () => !!(window.DokudamiRoom&&window.DokudamiRoom.isMyTurn&&window.DokudamiRoom.isMyTurn());
+  let roomSynced = false;
+  function endJobRoomTurn(){ if(roomActive()&&roomMyTurn())window.DokudamiRoom.move({position:job.position,skip:job.skip}).catch(()=>{}); }
+  function endLifeRoomTurn(){ if(roomActive()&&roomMyTurn())window.DokudamiRoom.move({position:life.position}).catch(()=>{}); }
+  function refreshRoomGate(){
+    if(!roomActive())return;
+    const mine=roomMyTurn();
+    if($("rollButton"))$("rollButton").disabled=!mine||job.position>=jobLast();
+    if($("lifeRollButton"))$("lifeRollButton").disabled=!mine||life.position>=9;
+    if($("modalRollButton"))$("modalRollButton").disabled=!mine;
+  }
+  function applyRoomState(d){
+    if(!d)return;
+    const mode=$("jobBoard")?"job":($("lifeBoard")?"life":null);
+    if(!mode)return;
+    const me=d.players&&d.players[d.you_index];
+    if(me&&me.state&&!roomSynced){
+      // 初回だけ、自分のコマ位置を部屋側の状態に合わせる
+      roomSynced=true;
+      if(mode==="job"){job.position=Math.max(0,Math.min(jobLast(),me.state.position|0));job.skip=!!me.state.skip;updateJob();}
+      else{life.position=Math.max(0,Math.min(9,me.state.position|0));updateLife();}
+    }else{
+      // 自分の盤面はローカルが正。他プレイヤーのコマ表示だけ更新する
+      if(mode==="job")updateJob();else updateLife();
+    }
+    refreshRoomGate();
+  }
+  if(window.DokudamiRoom&&window.DokudamiRoom.setUpdateHandler)window.DokudamiRoom.setUpdateHandler(applyRoomState);
   function setJobEvent(title,text,actions="") {
     if($("eventTitle"))$("eventTitle").textContent=title;
     if($("eventText"))$("eventText").textContent=text;
@@ -202,6 +262,8 @@
   function closeMissionModal() {
     if(missionModal)missionModal.hidden=true;
     if($("rollButton")&&job.position<jobLast())$("rollButton").disabled=false;
+    endJobRoomTurn();
+    refreshRoomGate();
   }
   function bindJobActions(box) {
     if(!box)return;
@@ -221,6 +283,7 @@
     const last=jobLast();
     if($("positionText"))$("positionText").textContent=job.position===0?"START / 0":job.position===last?`GOAL / ${last}`:`マス ${job.position} / ${last}`;
     if($("progressBar"))$("progressBar").style.width=(job.position/last*100)+"%";
+    if(window.DokudamiSave)window.DokudamiSave.onUpdate("job",{position:job.position,skip:job.skip});
   }
   const roulette=$("rouletteModal");
   function showRoulette(){if(roulette){roulette.hidden=false;$("rouletteResult").textContent="";$("rouletteResult").className="roulette-result";$("spinButton").disabled=false;}}
@@ -247,6 +310,7 @@
   buildDice($("dice"));
   buildDice($("modalDice"));
   function rollJobWith(diceEl, after) {
+    if(roomActive()&&!roomMyTurn()){if($("turnStatus"))$("turnStatus").textContent="相手のターンだよ";return;}
     if(job.busy||job.position>=jobLast())return;
     if(job.skip){
       job.skip=false;
@@ -298,8 +362,8 @@
       spinButton.disabled=false;
     },900);
   });
-  if($("closeRoulette"))$("closeRoulette").addEventListener("click",()=>{roulette.hidden=true;if(job.position<jobLast()&&rollButton)rollButton.disabled=false;});
-  if(roulette)roulette.addEventListener("click",(e)=>{if(e.target===roulette){roulette.hidden=true;if(job.position<jobLast()&&rollButton)rollButton.disabled=false;}});
+  if($("closeRoulette"))$("closeRoulette").addEventListener("click",()=>{roulette.hidden=true;if(job.position<jobLast()&&rollButton)rollButton.disabled=false;endJobRoomTurn();refreshRoomGate();});
+  if(roulette)roulette.addEventListener("click",(e)=>{if(e.target===roulette){roulette.hidden=true;if(job.position<jobLast()&&rollButton)rollButton.disabled=false;endJobRoomTurn();refreshRoomGate();}});
   if($("closeMission"))$("closeMission").addEventListener("click",closeMissionModal);
   if(missionModal)missionModal.addEventListener("click",(e)=>{if(e.target===missionModal)closeMissionModal();});
   if(uraMode&&$("jobBoard")){
@@ -312,6 +376,7 @@
   }
   const resetButton=$("resetButton");
   if(resetButton)resetButton.addEventListener("click",()=>{
+    if(roomActive()){if($("turnStatus"))$("turnStatus").textContent="部屋モード中は最初からにはできないよ";return;}
     if(job.busy)return;
     job.position=0;job.skip=false;updateJob();
     const d=$("dice");if(d)d.style.transform=diceTransforms[0];
@@ -337,11 +402,14 @@
   function closeLifeMissionModal() {
     if(lifeModal)lifeModal.hidden=true;
     if(lifeButton)lifeButton.disabled=life.position>=9;
+    endLifeRoomTurn();
+    refreshRoomGate();
   }
   if($("closeLifeMission"))$("closeLifeMission").addEventListener("click",closeLifeMissionModal);
   if(lifeModal)lifeModal.addEventListener("click",(e)=>{if(e.target===lifeModal)closeLifeMissionModal();});
-  function updateLife(){renderBoard("lifeBoard",lifeSpaces,life.position,lifePath);if($("lifePositionText"))$("lifePositionText").textContent=life.position===0?"START / 0":life.position===9?"GOAL / 9":`マス ${life.position} / 9`;if($("lifeProgressBar"))$("lifeProgressBar").style.width=(life.position/9*100)+"%";}
+  function updateLife(){renderBoard("lifeBoard",lifeSpaces,life.position,lifePath);if($("lifePositionText"))$("lifePositionText").textContent=life.position===0?"START / 0":life.position===9?"GOAL / 9":`マス ${life.position} / 9`;if($("lifeProgressBar"))$("lifeProgressBar").style.width=(life.position/9*100)+"%";if(window.DokudamiSave)window.DokudamiSave.onUpdate("life",{position:life.position});}
   function rollLifeWith(diceEl, after) {
+    if(roomActive()&&!roomMyTurn()){if($("lifeTurnStatus"))$("lifeTurnStatus").textContent="相手のターンだよ";return;}
     if(life.busy||life.position>=9)return;life.busy=true;if(lifeButton)lifeButton.disabled=true;
     const n=Math.floor(Math.random()*6)+1;
     tumbleDice(diceEl,n,()=>{
@@ -366,6 +434,7 @@
   if(lifeButton)lifeButton.addEventListener("click",()=>rollLifeWith($("lifeDice"),null));
   const lifeResetButton=$("lifeResetButton");
   if(lifeResetButton)lifeResetButton.addEventListener("click",()=>{
+    if(roomActive()){if($("lifeTurnStatus"))$("lifeTurnStatus").textContent="部屋モード中は最初からにはできないよ";return;}
     if(life.busy)return;
     life.position=0;updateLife();
     const d=$("lifeDice");if(d)d.style.transform=diceTransforms[0];
@@ -389,6 +458,22 @@
     if($("rollButton"))rollJobWith($("modalDice"),closeDiceModalFn);
     else if($("lifeRollButton"))rollLifeWith($("modalDice"),closeDiceModalFn);
   });
+  // 保存済み状態の復元（save.js があれば）。復元完了まで save.js 側で保存を保留し、
+  // 読み込んだ続きを 0 で上書きしない。
+  if(window.DokudamiSave){
+    const _mode=$("jobBoard")?"job":($("lifeBoard")?"life":null);
+    if(_mode){
+      // 部屋セッションがあるときは単独の続きからは始めない
+      // （自分の位置は部屋の状態から applyRoomState が初回同期する）。
+      const inRoom=window.DokudamiRoom&&window.DokudamiRoom.getSession&&window.DokudamiRoom.getSession(_mode);
+      if(!inRoom){
+        window.DokudamiSave.restore(_mode,(st)=>{
+          if(_mode==="job"){job.position=Math.max(0,Math.min(jobLast(),st.position|0));job.skip=!!st.skip;updateJob();}
+          else{life.position=Math.max(0,Math.min(9,st.position|0));updateLife();}
+        });
+      }
+    }
+  }
   seedDokudami();
   window.addEventListener("resize",()=>{
     drawRoute($("jobBoard"));

@@ -66,3 +66,26 @@ body.ura-mode .board-cell.event-cell{background:linear-gradient(145deg,#f8eded,#
 @keyframes sway{from{transform:rotate(-8deg)}to{transform:rotate(8deg)}}@keyframes roll{0%{transform:rotate(0) scale(1)}30%{transform:rotate(120deg) scale(.86)}65%{transform:rotate(280deg) scale(1.08)}100%{transform:rotate(360deg) scale(1)}}@keyframes spin{from{transform:rotate(0)}to{transform:rotate(1080deg)}}@media(max-width:850px){.game-layout{grid-template-columns:1fr}.control-panel{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.dice-card{grid-row:span 2}.game-header{flex-wrap:wrap}.board-cell{min-height:86px}}@media(max-width:540px){.mode-grid{grid-template-columns:1fr}.mode-card{min-height:190px}.home-copy{margin:18px 0 28px}.game-header{align-items:flex-start}.player-count{display:none}.game-layout{padding:12px 10px 30px}.board{gap:5px}.board-cell{min-height:72px;padding:8px 3px;border-radius:10px}.cell-emoji{font-size:1.2rem}.cell-name{font-size:.62rem}.board-stamp{display:none}.control-panel{display:flex}.dice-card,.event-card,.mini-status{padding:17px}.board-panel{padding:12px}.board-heading h2{font-size:1rem}}.board-cell.flower-cell{background:transparent;border-color:transparent;box-shadow:none}
 .board.zigzag .flower-cell .dokudami-svg{width:var(--fw,60px)}
 .board-cell.flower-cell .dokudami-svg{width:var(--fw,52px)}
+
+.save-card{background:var(--paper);border:1px solid var(--line);border-radius:22px;box-shadow:var(--shadow);padding:22px}
+.save-card h2{font-size:1.2rem;margin:0 0 8px}
+.save-row{display:flex;gap:8px;margin-top:10px}
+.save-row input{flex:1;min-width:0;border:1px solid var(--line);border-radius:13px;padding:11px 12px;font:inherit;background:#fff}
+.save-row .primary-button,.save-row .ghost-button{width:auto;flex:none;margin-top:0;padding:11px 14px}
+.save-card .ghost-button{margin-top:10px}
+.save-card .small-note{text-align:left}
+
+/* 部屋（ルーム）機能 */
+.room-players{list-style:none;margin:12px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
+.room-players li{display:flex;justify-content:space-between;gap:8px;font-size:.82rem;border:1px solid var(--line);border-radius:11px;padding:7px 10px;background:#fff}
+.room-players li.turn{border-color:#d5a94b;background:#fdf6e0;font-weight:700}
+.room-players .rp-pos{color:var(--muted);white-space:nowrap}
+.cell-pieces{position:absolute;left:4px;bottom:4px;display:flex;gap:2px;z-index:2}
+.piece-marker{font-size:.52rem;font-weight:900;color:#fff;border-radius:7px;padding:2px 4px;line-height:1.25;box-shadow:0 1px 3px #0003;white-space:nowrap}
+.piece-0{background:#d5a94b}
+.piece-1{background:#4e8653}
+.piece-2{background:#4a6fa5}
+.piece-3{background:#b14e5c}
+.piece-4{background:#7a5fa0}
+.piece-5{background:#3f8f8a}
+.piece-marker.turn{box-shadow:0 0 0 2px #fff,0 0 0 4px #d5a94b}
