@@ -126,6 +126,10 @@
     ["GOAL","🏁","ゴール！",""]
   ];
   const uraMode = new URLSearchParams(location.search).get("mode")==="dokudami";
+  // 招待リンク（?room=CODE&key=TOKEN）で開いた直後は、部屋の状態が届くまで
+  // ソロ盤面（40/60マス）を出すと「盤面が縮んだ」ように見えるため、接続待ちを判定する
+  const hasRoomLink = (()=>{ try { const p=new URLSearchParams(location.search); return !!(p.get("room")&&p.get("key")); } catch(e){ return false; } })();
+  const roomLinkStart = Date.now();
   const jobSpacesUra = [
     ["START","🌱","通所開始。じゃんけんの前に『まず自己紹介から★』と30分の近況確認が始まる",""],
     ["自己分析","🪞","発表したら『干渉されたくないくせに』と勝手にラベリングされる",""],
@@ -402,6 +406,7 @@
   // 送らず、1手番＝1回の move にまとめる。
   const roomView = () => (window.DokudamiRoom&&window.DokudamiRoom.getView)?window.DokudamiRoom.getView():null;
   const roomActive = () => { const v=roomView(); return !!(v&&v.active); };
+  const roomLinkPending = () => hasRoomLink && !roomActive();
   const roomMyTurn = () => !!(window.DokudamiRoom&&window.DokudamiRoom.isMyTurn&&window.DokudamiRoom.isMyTurn());
   let roomSynced = false;
   function endJobRoomTurn(){
@@ -619,6 +624,7 @@
   buildDice($("dice"));
   buildDice($("modalDice"));
   function rollJobWith(diceEl, after) {
+    if(roomLinkPending()){if($("turnStatus"))$("turnStatus").textContent="部屋に接続中… 少し待ってから振ってね";return;}
     if(roomActive()&&!roomMyTurn()){if($("turnStatus"))$("turnStatus").textContent="相手のターンだよ";return;}
     if(job.busy||job.position>=jobLast())return;
     if(job.skip){
@@ -859,6 +865,10 @@
     const size=lifeBoardSize();
     const spaces=lifeRenderSpaces();
     const board=$("lifeBoard");
+    // 招待リンクで開いて部屋の状態がまだ届いていない間は、ソロ盤面を見せない
+    // （届いた瞬間に部屋の盤面へ切り替わって「縮んだ」ように見えるのを防ぐ）
+    if(board)board.style.visibility=(roomLinkPending()&&(Date.now()-roomLinkStart<8000))?"hidden":"";
+    if(roomLinkPending()&&(Date.now()-roomLinkStart<8000)&&$("lifeTurnStatus"))$("lifeTurnStatus").textContent="部屋に接続中…";
     if(board)board.classList.toggle("wave",size!==10);
     renderBoard("lifeBoard",spaces,life.position,size===10?lifePath:lifeWavePath(spaces.length));
     const last=lifeLast();
@@ -869,6 +879,7 @@
     if(window.DokudamiSave)window.DokudamiSave.onUpdate("life",{position:life.position,rolls:life.rolls,skip:life.skip,stats:life.stats});
   }
   function rollLifeWith(diceEl, after) {
+    if(roomLinkPending()){if($("lifeTurnStatus"))$("lifeTurnStatus").textContent="部屋に接続中… 少し待ってから振ってね";return;}
     if(roomActive()&&!roomMyTurn()){if($("lifeTurnStatus"))$("lifeTurnStatus").textContent="相手のターンだよ";return;}
     const last=lifeLast();
     if(life.busy||life.position>=last)return;
@@ -929,7 +940,7 @@
   // 部屋モードでは部屋設定が優先されるため、このボタンは隠れる（updateLifeSizePanel）。
   document.querySelectorAll(".life-size-btn").forEach((btn)=>{
     btn.addEventListener("click",()=>{
-      if(roomActive())return;
+      if(roomActive()||roomLinkPending())return;
       const size=Number(btn.getAttribute("data-size"))===60?60:40;
       try{localStorage.setItem("dokudamiLifeSize",String(size));}catch(e){}
       life.position=0;life.rolls=0;life.skip=false;life.stats={g:LIFE_STATS0.g,happy:LIFE_STATS0.happy,skill:LIFE_STATS0.skill,luck:LIFE_STATS0.luck};
@@ -939,6 +950,8 @@
     });
   });
   updateLife();
+  // 招待リンクで接続できなかった場合の保険：8.5秒後に一度描き直してソロ盤面を出す
+  if(hasRoomLink)setTimeout(()=>{ if(roomLinkPending()&&$("lifeTurnStatus"))$("lifeTurnStatus").textContent="部屋に入れたら盤面が切り替わるよ"; updateLife(); },8500);
   const diceModal=$("diceModal");
   function openDiceModal(){if(diceModal)diceModal.hidden=false;}
   function closeDiceModalFn(){if(diceModal)diceModal.hidden=true;}
@@ -957,7 +970,7 @@
       // 部屋セッションがあるときは単独の続きからは始めない
       // （自分の位置は部屋の状態から applyRoomState が初回同期する）。
       const inRoom=window.DokudamiRoom&&window.DokudamiRoom.getSession&&window.DokudamiRoom.getSession(_mode);
-      if(!inRoom){
+      if(!inRoom&&!hasRoomLink){
         window.DokudamiSave.restore(_mode,(st)=>{
           if(_mode==="job"){job.position=Math.max(0,Math.min(jobLast(),st.position|0));job.skip=!!st.skip;updateJob();}
           else{life.position=Math.max(0,Math.min(lifeLast(),st.position|0));if(typeof st.rolls==="number")life.rolls=st.rolls;life.skip=!!st.skip;if(st.stats)life.stats=clampLifeStats(Object.assign({},LIFE_STATS0,st.stats));updateLife();}
