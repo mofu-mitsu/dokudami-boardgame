@@ -11,7 +11,7 @@
 <body class="game-page job-page">
   <header class="game-header">
     <a class="back-link" href="index.html">← タイトルへ</a>
-    <div><p class="eyebrow">MISSION MODE</p><h1>就活すごろく</h1></div>
+    <div><p class="eyebrow">MISSION MODE</p><h1 class="logo-image-wrap"><img class="logo-image" src="job-logo.png" alt="就活すごろく｜ドクダミすごろく"></h1></div>
     <div class="player-count"><span class="leaf-dot"></span> ドクダミ繁殖中</div>
   </header>
   <div class="mission-bar" id="missionBar" aria-live="polite"><span class="mission-bar-kicker">MISSION</span><strong id="missionBarTitle">スタート！</strong><span class="mission-bar-text" id="missionBarText">サイコロを振って、ドクダミロードを進もう。</span></div>
@@ -49,6 +49,15 @@
           </div>
           <ul class="room-players" id="roomPlayers"></ul>
           <p class="small-note" id="roomTurnText"></p>
+          <p class="small-note" id="roomSettingsText"></p>
+          <div class="chat-box">
+            <p class="eyebrow"><i class="fa-solid fa-comments" aria-hidden="true"></i> ROOM CHAT</p>
+            <div class="chat-log" id="chatLog" aria-live="polite"></div>
+            <div class="save-row">
+              <input id="chatInput" type="text" placeholder="メッセージ（最大300文字）" maxlength="300" autocomplete="off">
+              <button class="primary-button" id="chatSendBtn" type="button"><i class="fa-solid fa-paper-plane" aria-hidden="true"></i> 送信</button>
+            </div>
+          </div>
           <button class="ghost-button" id="roomLeaveBtn" type="button"><i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i> 部屋を出る</button>
         </div>
       </section>
@@ -73,6 +82,15 @@
       <p id="missionText"></p>
       <div id="missionActions"></div>
       <button class="primary-button" id="closeMission" type="button">すすむ</button>
+    </section>
+  </div>
+  <div class="modal-backdrop" id="resultModal" hidden>
+    <section class="roulette-modal result-modal" role="dialog" aria-modal="true" aria-labelledby="resultTitle">
+      <div class="confetti-layer" id="confettiLayer" aria-hidden="true"></div>
+      <p class="eyebrow">RESULT</p>
+      <h2 id="resultTitle">🏁 結果発表！</h2>
+      <ol class="result-list" id="resultList"></ol>
+      <button class="primary-button" id="closeResult" type="button">閉じる</button>
     </section>
   </div>
   <button class="dice-fab" id="diceFab" type="button" aria-label="サイコロを開く">🎲</button>

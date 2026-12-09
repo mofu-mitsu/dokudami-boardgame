@@ -299,10 +299,11 @@
 // ドクダミすごろく 部屋（ルーム）クライアント
 //
 // DokudamiSave と同じ GAS Webアプリに、部屋の作成・参加・同期を足す。
-//  - create(name, password, modeOpt) … 部屋を作り、作成者が player 0 になる（modeOpt は盤面のないタイトルページ用）
+//  - create(name, password, modeOpt, settingsOpt) … 部屋を作り、作成者が player 0 になる（modeOpt は盤面のないタイトルページ用、settingsOpt は {goal_rule, end_rule}）
 //  - join(roomCode, name, {password | inviteToken}) … 合言葉か招待トークンで参加
-//  - fetchState() … 部屋の全員の状態を取得（GET ?action=room）
-//  - move(state) … 自分の手番の結果を送り、ターンを次へ回す（room_move）
+//  - fetchState() … 部屋の全員の状態を取得（GET ?action=room。turn_number / game_over / settings / messages を含む）
+//  - move(state) … 自分の手番の結果を送り、ターンを次へ回す（room_move）。UIは完了を待たない楽観方式で、失敗時は1回だけ裏で再送する
+//  - sendChat(body) … 部屋チャットへ送信（room_chat）。楽観表示し、失敗したらその行に印を付ける
 //  - startPolling(cb) / stopPolling() … 10秒ごとに fetchState して cb に渡す
 //  - 招待URLは ?room=CODE&key=TOKEN 。開くと参加フローに自動で入る
 // セッション（部屋コード＋自分の参加コード）は localStorage に残し、
@@ -317,6 +318,9 @@
   var extraCb = null;      // startPolling(cb) の cb
   var updateHandler = null; // app.js が setUpdateHandler で登録する描画用コールバック
   var turnSpent = false;   // move 送信直後〜交代確認まで「自分のターン」と扱わない
+  var spentBaseTurn = null; // move 送信時点の turn_number（サーバーの通しターン番号）
+  var lastSentJson = "";   // 直近に送った（送信中の）state の JSON。二重送信防止用
+  var chatLocal = [];      // チャットの楽観表示分 {name, body, at, failed}
   var pendingInvite = null; // {room_code, invite_token}
 
   function pageMode() {
@@ -362,6 +366,9 @@
     session = null;
     room = null;
     turnSpent = false;
+    spentBaseTurn = null;
+    lastSentJson = "";
+    chatLocal = [];
   }
 
   function setRoomStatus(text) {
@@ -386,6 +393,15 @@
         if (!session.mode && d.mode) session.mode = d.mode;
         session.player_index = d.you_index;
         if (d.turn_index !== d.you_index) turnSpent = false;
+        // 通しターン番号が自分の move 送信時点より進んでいたら、自分の手番が
+        // ひと巡りした（または全員ゴール済みで自分の番に戻った）とみなして
+        // turnSpent を解除する。turn_index だけでは、ゴール済みプレイヤーが
+        // 飛ばされて自分の番が続くケースを検出できないための対策。
+        if (turnSpent && spentBaseTurn !== null &&
+            typeof d.turn_number === "number" && d.turn_number > spentBaseTurn) {
+          turnSpent = false;
+        }
+        pruneChatLocal(d);
         storeSession();
         renderPanel();
         notify(d);
@@ -393,19 +409,26 @@
       });
   }
 
-  function create(name, password, modeOpt) {
+  function create(name, password, modeOpt, settingsOpt) {
     name = (name || "").trim();
     if (!name) return Promise.reject(new Error("名前を入れてね"));
     if (!password) return Promise.reject(new Error("合言葉を決めてね"));
     // ゲームページでは盤面からモードが決まる。タイトルページでは modeOpt で選ぶ
     var mode = modeOpt || pageMode();
     if (mode !== "job" && mode !== "life") return Promise.reject(new Error("このページでは部屋を作れないよ"));
-    return post({ action: "create_room", name: name, mode: mode, password: password })
+    var body = { action: "create_room", name: name, mode: mode, password: password };
+    // 部屋の設定（任意）：goal_rule "exact"|"easy"、end_rule "all"|"first"
+    if (settingsOpt) {
+      if (settingsOpt.goal_rule) body.goal_rule = settingsOpt.goal_rule;
+      if (settingsOpt.end_rule) body.end_rule = settingsOpt.end_rule;
+    }
+    return post(body)
       .then(function (d) {
         if (!d || !d.ok) throw new Error("部屋を作れなかったよ");
         session = {
           room_code: d.room_code, join_code: d.join_code,
-          player_index: d.player_index, mode: mode, invite_token: d.invite_token
+          player_index: d.player_index, mode: mode, invite_token: d.invite_token,
+          settings: d.settings || null
         };
         storeSession();
         return fetchState().then(function (state) {
@@ -446,19 +469,47 @@
   }
 
   // 自分の手番の結果を送る。サーバー側でターンが次へ進む。
+  // UI 側はこの完了を待たずに進んでよい（楽観的UI）。送信は裏で確実に届ける：
+  //  - 同じ state の二重送信はしない（モーダルを閉じる経路が複数あるため）
+  //  - 通信失敗時は2秒後に1回だけ再送する
+  //  - not_your_turn / game_over のようなサーバー判断のエラーは再送しない
   function move(state) {
     if (!session) return Promise.reject(new Error("部屋に入っていないよ"));
+    var json = JSON.stringify(state);
+    if (json === lastSentJson) return Promise.resolve(room || { ok: true, duplicate: true });
+    lastSentJson = json;
     turnSpent = true;
-    return post({
+    spentBaseTurn = (room && typeof room.turn_number === "number") ? room.turn_number : null;
+    var payload = {
       action: "room_move", room_code: session.room_code,
       join_code: session.join_code, state: state
-    }).then(function (d) {
-      if (!d || !d.ok) {
+    };
+    var retriesLeft = 1;
+    var terminal = false; // サーバー判断のエラー（再送しても無駄）
+    function waitRetry() {
+      retriesLeft--;
+      return new Promise(function (resolve) { setTimeout(resolve, 2000); })
+        .then(attempt);
+    }
+    function attempt() {
+      return post(payload).then(function (d) {
+        if (!d || !d.ok) {
+          var err = (d && d.error) || "";
+          if (err === "not_your_turn" || err === "game_over" || err === "auth") terminal = true;
+          if (!terminal && retriesLeft > 0) return waitRetry();
+          lastSentJson = "";
+          turnSpent = false;
+          throw new Error(err === "not_your_turn" ? "まだ自分のターンじゃないよ" : "手番を送れなかったよ");
+        }
+        return fetchState().catch(function () { return d; });
+      }).catch(function (e) {
+        if (!terminal && retriesLeft > 0) return waitRetry();
+        lastSentJson = "";
         turnSpent = false;
-        throw new Error(d && d.error === "not_your_turn" ? "まだ自分のターンじゃないよ" : "手番を送れなかったよ");
-      }
-      return fetchState().catch(function () { return d; });
-    });
+        throw e;
+      });
+    }
+    return attempt();
   }
 
   function isActive() { return !!session; }
@@ -473,8 +524,97 @@
       room_code: session.room_code,
       players: room ? room.players : [],
       turn_index: room ? room.turn_index : 0,
-      you_index: room ? room.you_index : session.player_index
+      you_index: room ? room.you_index : session.player_index,
+      turn_number: room && typeof room.turn_number === "number" ? room.turn_number : 0,
+      game_over: !!(room && room.game_over),
+      settings: (room && room.settings) || session.settings ||
+        { goal_rule: "exact", end_rule: "all" },
+      messages: room && room.messages ? room.messages : []
     };
+  }
+
+  // ==== 部屋チャット ====
+  // 送信は楽観表示（chatLocal）し、サーバー分は room.messages（ポーリングで取得）を使う。
+  // 描画は必ず textContent 経由（XSS対策）。
+
+  function myName() {
+    if (room && room.players && room.players[room.you_index]) {
+      return room.players[room.you_index].name || "";
+    }
+    var u = window.DokudamiSave && window.DokudamiSave.getUser();
+    return (u && u.name) || "";
+  }
+
+  // サーバー側に届いた楽観分は捨てる（同じ名前・本文で時刻が近いものを同一視）
+  function pruneChatLocal(d) {
+    if (!chatLocal.length) return;
+    var server = (d && d.messages) || [];
+    chatLocal = chatLocal.filter(function (c) {
+      if (c.failed) return true; // 失敗分は残してユーザーに見せる
+      return !server.some(function (m) {
+        return m.name === c.name && m.body === c.body && Math.abs((m.at || 0) - c.at) < 300000;
+      });
+    });
+  }
+
+  function sendChat(body) {
+    body = (body || "").trim().slice(0, 300);
+    if (!session) return Promise.reject(new Error("部屋に入っていないよ"));
+    if (!body) return Promise.reject(new Error("メッセージを入れてね"));
+    var entry = { name: myName(), body: body, at: Date.now(), failed: false };
+    chatLocal.push(entry);
+    renderChat();
+    return post({
+      action: "room_chat", room_code: session.room_code,
+      join_code: session.join_code, body: body
+    }).then(function (d) {
+      if (!d || !d.ok) throw new Error("送信できなかったよ");
+      // サーバーの一覧に載るまでは楽観分を残し、ポーリングで prune する
+      return fetchState().catch(function () { return d; });
+    }).catch(function (e) {
+      entry.failed = true;
+      renderChat();
+      throw e;
+    });
+  }
+
+  function renderChat() {
+    var log = document.getElementById("chatLog");
+    if (!log) return;
+    log.innerHTML = "";
+    var server = (room && room.messages) || [];
+    var mine = myName();
+    var items = server.map(function (m) {
+      return { name: m.name, body: m.body, at: m.at, mine: !!mine && m.name === mine, failed: false };
+    });
+    chatLocal.forEach(function (c) {
+      items.push({ name: c.name, body: c.body, at: c.at, mine: true, failed: c.failed, pending: !c.failed });
+    });
+    items.slice(-30).forEach(function (m) {
+      var row = document.createElement("div");
+      row.className = "chat-row" + (m.mine ? " mine" : "");
+      var head = document.createElement("span");
+      head.className = "chat-name";
+      var time = "";
+      if (m.at) {
+        var dt = new Date(m.at);
+        time = " " + ("0" + dt.getHours()).slice(-2) + ":" + ("0" + dt.getMinutes()).slice(-2);
+      }
+      head.textContent = (m.name || "名無し") + time;
+      var text = document.createElement("span");
+      text.className = "chat-body";
+      text.textContent = m.body || "";
+      row.appendChild(head);
+      row.appendChild(text);
+      if (m.failed) {
+        var fail = document.createElement("span");
+        fail.className = "chat-fail";
+        fail.textContent = "（送信できなかったよ）";
+        row.appendChild(fail);
+      }
+      log.appendChild(row);
+    });
+    log.scrollTop = log.scrollHeight;
   }
   function getSession(mode) { return loadSession(mode); }
 
@@ -546,13 +686,27 @@
     }
     var turnEl = document.getElementById("roomTurnText");
     if (turnEl && room) {
-      if (room.turn_index === room.you_index) {
+      if (room.game_over) {
+        turnEl.textContent = "🏁 対戦は終了しました！";
+      } else if (room.turn_index === room.you_index) {
         turnEl.textContent = "🎲 あなたのターンです！";
       } else {
         var cur = room.players[room.turn_index];
         turnEl.textContent = (cur ? PIECE_ICONS[room.turn_index % PIECE_ICONS.length] + " " : "") + (cur ? cur.name : "相手") + "さんのターンです";
       }
     }
+    var settingsEl = document.getElementById("roomSettingsText");
+    if (settingsEl) {
+      var st = (room && room.settings) || session.settings || null;
+      if (st) {
+        settingsEl.textContent = "設定：ゴールは " +
+          (st.goal_rule === "easy" ? "行き過ぎてもOK" : "ぴったり止まる") +
+          " ／ 終了は " + (st.end_rule === "first" ? "先着で終了" : "全員ゴールまで");
+      } else {
+        settingsEl.textContent = "設定：ゴールは ぴったり止まる ／ 終了は 全員ゴールまで";
+      }
+    }
+    renderChat();
   }
 
   function bindRoomUI() {
@@ -611,6 +765,20 @@
     });
     if (leaveBtn) leaveBtn.addEventListener("click", function () { leave(); });
 
+    var chatInput = document.getElementById("chatInput");
+    var chatSendBtn = document.getElementById("chatSendBtn");
+    function doSendChat() {
+      if (!chatInput) return;
+      var body = chatInput.value;
+      if (!body.trim()) return;
+      chatInput.value = "";
+      sendChat(body).catch(function () { /* 失敗表示は renderChat 側で出す */ });
+    }
+    if (chatSendBtn) chatSendBtn.addEventListener("click", doSendChat);
+    if (chatInput) chatInput.addEventListener("keydown", function (e) {
+      if (e.key === "Enter") { e.preventDefault(); doSendChat(); }
+    });
+
     // 招待URL（?room=CODE&key=TOKEN）を開いたら参加フローに入る
     var params = null;
     try { params = new URLSearchParams(location.search); } catch (e) {}
@@ -668,7 +836,9 @@
     var savedUser = window.DokudamiSave && window.DokudamiSave.getUser();
 
     var selMode = "life"; // 既定は人生ゲーム
-    var modeBtns = document.querySelectorAll(".room-mode-btn");
+    // 設定トグル（.room-goal-btn / .room-end-btn）も .room-mode-btn を共用するため、
+    // モード切替ボタンは data-mode を持つものだけに絞る
+    var modeBtns = document.querySelectorAll(".room-mode-btn[data-mode]");
     function paintMode() {
       modeBtns.forEach(function (b) {
         var on = b.getAttribute("data-mode") === selMode;
@@ -684,6 +854,35 @@
     });
     paintMode();
 
+    // 部屋の設定トグル（ゴール方式・終了方式）。ボタンが無いページでは既定値のまま。
+    var selGoal = "exact";
+    var selEnd = "all";
+    function bindRuleBtns(selector, attr, apply) {
+      var btns = document.querySelectorAll(selector);
+      function paint() {
+        btns.forEach(function (b) {
+          var on = b.getAttribute(attr) === apply.get();
+          b.setAttribute("aria-pressed", on ? "true" : "false");
+          b.classList.toggle("selected", on);
+        });
+      }
+      btns.forEach(function (b) {
+        b.addEventListener("click", function () {
+          apply.set(b.getAttribute(attr));
+          paint();
+        });
+      });
+      paint();
+    }
+    bindRuleBtns(".room-goal-btn", "data-goal", {
+      get: function () { return selGoal; },
+      set: function (v) { if (v === "easy" || v === "exact") selGoal = v; }
+    });
+    bindRuleBtns(".room-end-btn", "data-end", {
+      get: function () { return selEnd; },
+      set: function (v) { if (v === "first" || v === "all") selEnd = v; }
+    });
+
     function goRoom(state) {
       var m = (state && state.mode) || selMode;
       location.href = gamePageFor(m);
@@ -691,7 +890,8 @@
 
     if (createBtn) createBtn.addEventListener("click", function () {
       setRoomStatus("部屋を作ってるよ……");
-      create(nameInput ? nameInput.value : "", passInput ? passInput.value : "", selMode)
+      create(nameInput ? nameInput.value : "", passInput ? passInput.value : "", selMode,
+        { goal_rule: selGoal, end_rule: selEnd })
         .then(function (state) {
           setRoomStatus("部屋ができたよ！ゲームページへ移動するね");
           goRoom(state);
@@ -761,6 +961,7 @@
     join: join,
     fetchState: fetchState,
     move: move,
+    sendChat: sendChat,
     startPolling: startPolling,
     stopPolling: stopPolling,
     leave: leave,

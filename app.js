@@ -40,6 +40,15 @@
     },70);
   }
   function bounceBack(pos, last) { return pos>last ? last-(pos-last) : pos; }
+  // 部屋の設定（goal_rule）に従う着地計算。部屋でないソロプレイは従来どおり
+  // 「ぴったり止まらないと行き過ぎた分戻る」。
+  // "easy" の部屋では行き過ぎてもゴールに止まる。
+  function landedPosition(raw, last) {
+    if (raw <= last) return raw;
+    const v = (window.DokudamiRoom && window.DokudamiRoom.getView) ? window.DokudamiRoom.getView() : null;
+    if (v && v.active && v.settings && v.settings.goal_rule === "easy") return last;
+    return bounceBack(raw, last);
+  }
   function sproutDokudami() {
     const layer=$("boardGarden");
     if(!layer) return;
@@ -184,7 +193,13 @@
       const cells2=board.querySelectorAll(".board-cell:not(.flower-cell)");
       const byPos={};
       view.players.forEach((p,idx)=>{
-        const pos=(p.state&&typeof p.state.position==="number")?p.state.position:0;
+        let pos=(p.state&&typeof p.state.position==="number")?p.state.position:0;
+        // 自分のコマだけはサーバー状態を待たず、ローカルの現在位置で即時表示する
+        // （相手のコマはポーリングで同期されるサーバー状態のまま）
+        if(idx===view.you_index){
+          const lp=localBoardPos(id);
+          if(lp!==null)pos=lp;
+        }
         if(!byPos[pos])byPos[pos]=[];
         byPos[pos].push(idx);
       });
@@ -206,9 +221,14 @@
     }
     requestAnimationFrame(()=>drawRoute(board));
   }
-  const job = {position:0,busy:false,skip:false};
-  const life = {position:0,busy:false};
+  const job = {position:0,busy:false,skip:false,rolls:0};
+  const life = {position:0,busy:false,rolls:0};
   const jobLast = () => jobBoardSpaces.length-1;
+  // renderBoard から自分のローカル位置を参照するためのヘルパー（初期化順に依存しないよう try で守る）
+  function localBoardPos(id) {
+    try { return id==="jobBoard" ? job.position : (id==="lifeBoard" ? life.position : null); }
+    catch (e) { return null; }
+  }
   // ==== 部屋（ルーム）連携 ====
   // 部屋モード中は、自分の手番が終わるタイミング（ミッションを閉じたとき）に
   // DokudamiRoom.move で最終状態を送る。途中の状態変化（イベントでの前後移動など）は
@@ -217,13 +237,25 @@
   const roomActive = () => { const v=roomView(); return !!(v&&v.active); };
   const roomMyTurn = () => !!(window.DokudamiRoom&&window.DokudamiRoom.isMyTurn&&window.DokudamiRoom.isMyTurn());
   let roomSynced = false;
-  function endJobRoomTurn(){ if(roomActive()&&roomMyTurn())window.DokudamiRoom.move({position:job.position,skip:job.skip}).catch(()=>{}); }
-  function endLifeRoomTurn(){ if(roomActive()&&roomMyTurn())window.DokudamiRoom.move({position:life.position}).catch(()=>{}); }
+  function endJobRoomTurn(){
+    const v=roomView();
+    if(!roomActive()||(v&&v.game_over))return;
+    if(roomMyTurn())window.DokudamiRoom.move({position:job.position,skip:job.skip,rolls:job.rolls}).catch(()=>{});
+  }
+  function endLifeRoomTurn(){
+    const v=roomView();
+    if(!roomActive()||(v&&v.game_over))return;
+    if(roomMyTurn())window.DokudamiRoom.move({position:life.position,rolls:life.rolls}).catch(()=>{});
+  }
   function refreshRoomGate(){
     if(!roomActive())return;
-    const mine=roomMyTurn();
-    if($("rollButton"))$("rollButton").disabled=!mine||job.position>=jobLast();
-    if($("lifeRollButton"))$("lifeRollButton").disabled=!mine||life.position>=9;
+    const v=roomView();
+    const over=!!(v&&v.game_over);
+    const mine=!over&&roomMyTurn();
+    // 自分のサイコロ演出・移動の最中は、ポーリング由来のゲート更新で
+    // ボタンを奪わない（自分の操作はサーバー往復で止めない）
+    if($("rollButton")&&!job.busy)$("rollButton").disabled=!mine||job.position>=jobLast();
+    if($("lifeRollButton")&&!life.busy)$("lifeRollButton").disabled=!mine||life.position>=9;
     if($("modalRollButton"))$("modalRollButton").disabled=!mine;
   }
   function applyRoomState(d){
@@ -234,15 +266,104 @@
     if(me&&me.state&&!roomSynced){
       // 初回だけ、自分のコマ位置を部屋側の状態に合わせる
       roomSynced=true;
-      if(mode==="job"){job.position=Math.max(0,Math.min(jobLast(),me.state.position|0));job.skip=!!me.state.skip;updateJob();}
-      else{life.position=Math.max(0,Math.min(9,me.state.position|0));updateLife();}
+      if(mode==="job"){job.position=Math.max(0,Math.min(jobLast(),me.state.position|0));job.skip=!!me.state.skip;if(typeof me.state.rolls==="number")job.rolls=me.state.rolls;updateJob();}
+      else{life.position=Math.max(0,Math.min(9,me.state.position|0));if(typeof me.state.rolls==="number")life.rolls=me.state.rolls;updateLife();}
     }else{
       // 自分の盤面はローカルが正。他プレイヤーのコマ表示だけ更新する
+      if(me&&me.state&&typeof me.state.rolls==="number"){
+        if(mode==="job")job.rolls=Math.max(job.rolls,me.state.rolls);
+        else life.rolls=Math.max(life.rolls,me.state.rolls);
+      }
       if(mode==="job")updateJob();else updateLife();
     }
     refreshRoomGate();
+    maybeShowResult(d);
   }
   if(window.DokudamiRoom&&window.DokudamiRoom.setUpdateHandler)window.DokudamiRoom.setUpdateHandler(applyRoomState);
+  // ==== 対戦結果（ランキング＋紙吹雪） ====
+  // 順位：ゴールした人が先（到達した通しターン番号 goal_turn の小さい順）。
+  // 未ゴールの人はゴールに近い（位置が大きい）順。同条件は参加順で安定させる。
+  function computeRanking(view) {
+    const last = view.mode === "job" ? jobLast() : 9;
+    const rows = (view.players || []).map((p, idx) => {
+      const st = p.state || {};
+      const pos = typeof st.position === "number" ? st.position : 0;
+      return {
+        idx: idx,
+        name: p.name || ("プレイヤー" + (idx + 1)),
+        pos: pos,
+        rolls: typeof st.rolls === "number" ? st.rolls : 0,
+        goaled: pos >= last,
+        goalTurn: typeof st.goal_turn === "number" ? st.goal_turn : null
+      };
+    });
+    rows.sort((a, b) => {
+      if (a.goaled !== b.goaled) return a.goaled ? -1 : 1;
+      if (a.goaled && b.goaled) {
+        const ga = a.goalTurn === null ? Infinity : a.goalTurn;
+        const gb = b.goalTurn === null ? Infinity : b.goalTurn;
+        if (ga !== gb) return ga - gb;
+      }
+      if (!a.goaled && !b.goaled && a.pos !== b.pos) return b.pos - a.pos;
+      return a.idx - b.idx;
+    });
+    return rows;
+  }
+  function launchConfetti() {
+    const layer = $("confettiLayer");
+    if (!layer) return;
+    layer.innerHTML = "";
+    const colors = ["#57a047", "#d5a94b", "#e58bb1", "#7fb069", "#f2d16b", "#bd829a"];
+    for (let i = 0; i < 42; i++) {
+      const piece = document.createElement("span");
+      piece.className = "confetti-piece";
+      const size = 6 + Math.random() * 8;
+      piece.style.left = (Math.random() * 100) + "%";
+      piece.style.setProperty("--drift", ((Math.random() * 120) - 60).toFixed(0) + "px");
+      piece.style.animationDuration = (2.2 + Math.random() * 1.8).toFixed(2) + "s";
+      piece.style.animationDelay = (Math.random() * 0.7).toFixed(2) + "s";
+      if (i % 3 === 0) {
+        // 花びら型はインラインSVG（外部ライブラリなし）
+        piece.innerHTML = `<svg viewBox="0 0 20 20" width="${(size + 4).toFixed(0)}" height="${(size + 4).toFixed(0)}" aria-hidden="true"><path d="M10 1 C15 6 15 13 10 19 C5 13 5 6 10 1 Z" fill="${colors[i % colors.length]}"/></svg>`;
+      } else {
+        piece.style.width = size + "px";
+        piece.style.height = (size * 0.62) + "px";
+        piece.style.background = colors[i % colors.length];
+        piece.style.borderRadius = i % 2 ? "50%" : "2px";
+      }
+      layer.appendChild(piece);
+    }
+  }
+  let resultShown = false;
+  function maybeShowResult(view) {
+    if (!view || !view.game_over) { resultShown = false; return; }
+    if (resultShown) return;
+    resultShown = true;
+    const modal = $("resultModal");
+    if (!modal) return;
+    const list = $("resultList");
+    if (list) {
+      list.innerHTML = "";
+      const icons = ["🐱", "🐶", "🐰", "🦊", "🐻", "🐼"];
+      const medals = ["🥇", "🥈", "🥉"];
+      computeRanking(view).forEach((r, i) => {
+        const li = document.createElement("li");
+        li.className = "result-row" + (i === 0 ? " first" : "");
+        const name = document.createElement("span");
+        name.className = "result-name";
+        name.textContent = (medals[i] || ((i + 1) + "位")) + " " + icons[r.idx % 6] + " " + r.name + (r.idx === view.you_index ? "（あなた）" : "");
+        const detail = document.createElement("span");
+        detail.className = "result-detail";
+        detail.textContent = r.goaled ? `ゴール！ サイコロ ${r.rolls} 回` : `マス ${r.pos} ・ サイコロ ${r.rolls} 回`;
+        li.appendChild(name);
+        li.appendChild(detail);
+        list.appendChild(li);
+      });
+    }
+    modal.hidden = false;
+    launchConfetti();
+  }
+  if ($("closeResult")) $("closeResult").addEventListener("click", () => { if ($("resultModal")) $("resultModal").hidden = true; });
   function setJobEvent(title,text,actions="") {
     if($("eventTitle"))$("eventTitle").textContent=title;
     if($("eventText"))$("eventText").textContent=text;
@@ -324,11 +445,12 @@
       return;
     }
     job.busy=true;if(rollButton)rollButton.disabled=true;
+    job.rolls++;
     const n=Math.floor(Math.random()*6)+1;
     tumbleDice(diceEl,n,()=>{
       const raw=job.position+n;
-      const landed=bounceBack(raw,jobLast());
-      const bounced=landed!==raw;
+      const landed=landedPosition(raw,jobLast());
+      const bounced=landed!==raw&&landed<jobLast();
       job.position=landed;
       updateJob();
       sproutDokudami();
@@ -378,7 +500,7 @@
   if(resetButton)resetButton.addEventListener("click",()=>{
     if(roomActive()){if($("turnStatus"))$("turnStatus").textContent="部屋モード中は最初からにはできないよ";return;}
     if(job.busy)return;
-    job.position=0;job.skip=false;updateJob();
+    job.position=0;job.skip=false;job.rolls=0;updateJob();
     const d=$("dice");if(d)d.style.transform=diceTransforms[0];
     if($("turnStatus"))$("turnStatus").textContent="スタート地点から出発！";
     const g=$("boardGarden");if(g){g.innerHTML="";seedDokudami();}
@@ -411,11 +533,12 @@
   function rollLifeWith(diceEl, after) {
     if(roomActive()&&!roomMyTurn()){if($("lifeTurnStatus"))$("lifeTurnStatus").textContent="相手のターンだよ";return;}
     if(life.busy||life.position>=9)return;life.busy=true;if(lifeButton)lifeButton.disabled=true;
+    life.rolls++;
     const n=Math.floor(Math.random()*6)+1;
     tumbleDice(diceEl,n,()=>{
       const raw=life.position+n;
-      const landed=bounceBack(raw,9);
-      const bounced=landed!==raw;
+      const landed=landedPosition(raw,9);
+      const bounced=landed!==raw&&landed<9;
       life.position=landed;
       updateLife();
       sproutDokudami();
@@ -436,7 +559,7 @@
   if(lifeResetButton)lifeResetButton.addEventListener("click",()=>{
     if(roomActive()){if($("lifeTurnStatus"))$("lifeTurnStatus").textContent="部屋モード中は最初からにはできないよ";return;}
     if(life.busy)return;
-    life.position=0;updateLife();
+    life.position=0;life.rolls=0;updateLife();
     const d=$("lifeDice");if(d)d.style.transform=diceTransforms[0];
     if($("lifeEventTitle"))$("lifeEventTitle").textContent="新しい人生のスタート！";
     if($("lifeEventText"))$("lifeEventText").textContent="サイコロを振って、いろんなイベントに出会おう。";

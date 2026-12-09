@@ -24,12 +24,14 @@
     <div class="mode-grid">
       <a class="mode-card job-card" href="job.html">
         <span class="mode-icon" aria-hidden="true">🌿</span>
+        <span class="mode-kicker">ドクダミすごろく ・ 就活版</span>
         <span class="mode-name">就活すごろく</span>
         <span class="mode-desc">全23マス＋運命の相談ルーレット</span>
         <span class="mode-link">プレイする →</span>
       </a>
       <a class="mode-card life-card" href="life.html">
         <span class="mode-icon" aria-hidden="true">🎲</span>
+        <span class="mode-kicker">ドクダミすごろく ・ 人生版</span>
         <span class="mode-name">人生ゲーム</span>
         <span class="mode-desc">仕事も趣味もイベントも、自由に楽しもう</span>
         <span class="mode-link">遊びに行く →</span>
@@ -42,6 +44,20 @@
       <div class="room-mode-toggle" role="group" aria-label="遊ぶゲームを選ぶ">
         <button class="room-mode-btn life selected" type="button" data-mode="life" aria-pressed="true"><i class="fa-solid fa-dice" aria-hidden="true"></i> 人生ゲーム</button>
         <button class="room-mode-btn job" type="button" data-mode="job" aria-pressed="false"><i class="fa-solid fa-briefcase" aria-hidden="true"></i> 就活すごろく</button>
+      </div>
+      <div class="room-setting">
+        <span class="room-setting-label">ゴールのルール</span>
+        <div class="room-mode-toggle" role="group" aria-label="ゴールのルールを選ぶ">
+          <button class="room-mode-btn room-goal-btn selected" type="button" data-goal="exact" aria-pressed="true">ぴったり止まる</button>
+          <button class="room-mode-btn room-goal-btn" type="button" data-goal="easy" aria-pressed="false">行き過ぎてもOK</button>
+        </div>
+      </div>
+      <div class="room-setting">
+        <span class="room-setting-label">対戦の終わり方</span>
+        <div class="room-mode-toggle" role="group" aria-label="対戦の終わり方を選ぶ">
+          <button class="room-mode-btn room-end-btn selected" type="button" data-end="all" aria-pressed="true">全員ゴールまで</button>
+          <button class="room-mode-btn room-end-btn" type="button" data-end="first" aria-pressed="false">先着で終了</button>
+        </div>
       </div>
       <div class="save-row">
         <input id="roomName" type="text" placeholder="名前を入力してね" maxlength="20" autocomplete="off">
