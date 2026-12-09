@@ -299,7 +299,7 @@
 // ドクダミすごろく 部屋（ルーム）クライアント
 //
 // DokudamiSave と同じ GAS Webアプリに、部屋の作成・参加・同期を足す。
-//  - create(name, password, modeOpt, settingsOpt) … 部屋を作り、作成者が player 0 になる（modeOpt は盤面のないタイトルページ用、settingsOpt は {goal_rule, end_rule}）
+//  - create(name, password, modeOpt, settingsOpt) … 部屋を作り、作成者が player 0 になる（modeOpt は盤面のないタイトルページ用、settingsOpt は {goal_rule, end_rule, board_size}）
 //  - join(roomCode, name, {password | inviteToken}) … 合言葉か招待トークンで参加
 //  - fetchState() … 部屋の全員の状態を取得（GET ?action=room。turn_number / game_over / settings / messages を含む）
 //  - move(state) … 自分の手番の結果を送り、ターンを次へ回す（room_move）。UIは完了を待たない楽観方式で、失敗時は1回だけ裏で再送する
@@ -417,10 +417,12 @@
     var mode = modeOpt || pageMode();
     if (mode !== "job" && mode !== "life") return Promise.reject(new Error("このページでは部屋を作れないよ"));
     var body = { action: "create_room", name: name, mode: mode, password: password };
-    // 部屋の設定（任意）：goal_rule "exact"|"easy"、end_rule "all"|"first"
+    // 部屋の設定（任意）：goal_rule "exact"|"easy"、end_rule "all"|"first"、
+    // board_size 40|60（人生版 v2 の盤面マス数。送った場合だけサーバーが保存する）
     if (settingsOpt) {
       if (settingsOpt.goal_rule) body.goal_rule = settingsOpt.goal_rule;
       if (settingsOpt.end_rule) body.end_rule = settingsOpt.end_rule;
+      if (settingsOpt.board_size) body.board_size = Number(settingsOpt.board_size) || 40;
     }
     return post(body)
       .then(function (d) {
@@ -678,7 +680,13 @@
           (i === room.turn_index ? "（ターン中）" : "");
         var right = document.createElement("span");
         right.className = "rp-pos";
-        right.textContent = "マス " + ((p.state && typeof p.state.position === "number") ? p.state.position : 0);
+        var posText = "マス " + ((p.state && typeof p.state.position === "number") ? p.state.position : 0);
+        // 人生版 v2 では各プレイヤーのステータスも小さく添える
+        var pst = p.state && p.state.stats;
+        if (room.mode === "life" && pst && typeof pst === "object") {
+          posText += " 💰" + (pst.g || 0) + " ❤" + (pst.happy || 0) + " ⭐" + (pst.skill || 0) + " 🍀" + (pst.luck || 0);
+        }
+        right.textContent = posText;
         li.appendChild(left);
         li.appendChild(right);
         list.appendChild(li);
@@ -698,12 +706,17 @@
     var settingsEl = document.getElementById("roomSettingsText");
     if (settingsEl) {
       var st = (room && room.settings) || session.settings || null;
+      var boardText = "";
+      if (room && room.mode === "life") {
+        var bs = st && st.board_size;
+        boardText = " ／ 盤面 " + (bs === 60 ? "60マス" : bs === 40 ? "40マス" : "旧盤面（10マス）");
+      }
       if (st) {
         settingsEl.textContent = "設定：ゴールは " +
           (st.goal_rule === "easy" ? "行き過ぎてもOK" : "ぴったり止まる") +
-          " ／ 終了は " + (st.end_rule === "first" ? "先着で終了" : "全員ゴールまで");
+          " ／ 終了は " + (st.end_rule === "first" ? "先着で終了" : "全員ゴールまで") + boardText;
       } else {
-        settingsEl.textContent = "設定：ゴールは ぴったり止まる ／ 終了は 全員ゴールまで";
+        settingsEl.textContent = "設定：ゴールは ぴったり止まる ／ 終了は 全員ゴールまで" + boardText;
       }
     }
     renderChat();
@@ -854,9 +867,10 @@
     });
     paintMode();
 
-    // 部屋の設定トグル（ゴール方式・終了方式）。ボタンが無いページでは既定値のまま。
+    // 部屋の設定トグル（ゴール方式・終了方式・盤面の長さ）。ボタンが無いページでは既定値のまま。
     var selGoal = "exact";
     var selEnd = "all";
+    var selBoard = 40; // 人生版 v2 の盤面マス数（40/60）
     function bindRuleBtns(selector, attr, apply) {
       var btns = document.querySelectorAll(selector);
       function paint() {
@@ -882,6 +896,10 @@
       get: function () { return selEnd; },
       set: function (v) { if (v === "first" || v === "all") selEnd = v; }
     });
+    bindRuleBtns(".room-board-btn", "data-board", {
+      get: function () { return String(selBoard); },
+      set: function (v) { var n = Number(v); if (n === 40 || n === 60) selBoard = n; }
+    });
 
     function goRoom(state) {
       var m = (state && state.mode) || selMode;
@@ -891,7 +909,7 @@
     if (createBtn) createBtn.addEventListener("click", function () {
       setRoomStatus("部屋を作ってるよ……");
       create(nameInput ? nameInput.value : "", passInput ? passInput.value : "", selMode,
-        { goal_rule: selGoal, end_rule: selEnd })
+        { goal_rule: selGoal, end_rule: selEnd, board_size: selBoard })
         .then(function (state) {
           setRoomStatus("部屋ができたよ！ゲームページへ移動するね");
           goRoom(state);

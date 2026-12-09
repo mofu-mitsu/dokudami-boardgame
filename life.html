@@ -35,6 +35,19 @@
         <p id="lifeEventText">サイコロを振って、いろんなイベントに出会おう。</p>
       </section>
       <section class="mini-status"><span>現在地</span><strong id="lifePositionText">START / 0</strong><span class="mini-progress"><i id="lifeProgressBar"></i></span></section>
+      <section class="mini-status life-stats" id="lifeStatsPanel">
+        <span>💰 所持金</span><strong id="statG">1,000 G</strong>
+        <span>❤️ 幸福度</span><strong id="statHappy">50</strong>
+        <span>⭐ スキル</span><strong id="statSkill">10</strong>
+        <span>🍀 運</span><strong id="statLuck">10</strong>
+      </section>
+      <section class="mini-status" id="lifeSizePanel">
+        <span>盤面の長さ</span>
+        <span class="life-size-toggle">
+          <button class="room-mode-btn life life-size-btn selected" type="button" data-size="40" aria-pressed="true">40マス</button>
+          <button class="room-mode-btn life life-size-btn" type="button" data-size="60" aria-pressed="false">60マス</button>
+        </span>
+      </section>
       <section class="save-card room-card" id="roomCard">
         <p class="eyebrow"><i class="fa-solid fa-users" aria-hidden="true"></i> ROOM PLAY</p>
         <h2>部屋で一緒に遊ぶ</h2>
@@ -66,6 +79,8 @@
       <div class="mission-flower" aria-hidden="true"><svg class="dokudami-svg" viewBox="0 0 100 130"><path d="M50 128 C47 102 53 80 50 54" stroke="#3e7d3a" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M51 106 C39 90 22 94 24 109 C26 122 43 127 51 118 C59 127 76 122 78 109 C80 94 63 90 51 106 Z" fill="#57a047"/><ellipse cx="50" cy="42" rx="13" ry="6" fill="#ffffff" stroke="#cfd8c8"/><ellipse cx="33" cy="47" rx="13" ry="6" transform="rotate(-28 33 47)" fill="#ffffff" stroke="#cfd8c8"/><ellipse cx="67" cy="47" rx="13" ry="6" transform="rotate(28 67 47)" fill="#ffffff" stroke="#cfd8c8"/><ellipse cx="50" cy="55" rx="16" ry="7" fill="#ffffff" stroke="#cfd8c8"/><rect x="45" y="8" width="10" height="34" rx="5" fill="#ecc94b"/><circle cx="50" cy="16" r="1.6" fill="#c9a227"/><circle cx="48" cy="24" r="1.6" fill="#c9a227"/><circle cx="52" cy="31" r="1.6" fill="#c9a227"/></svg></div>
       <h2 id="lifeMissionTitle">イベント</h2>
       <p id="lifeMissionText"></p>
+      <div class="dice-stage modal-dice-stage" id="lifeModalDiceStage" hidden><div class="dice-scene"><div class="dice3d" id="lifeModalDice"></div></div></div>
+      <div id="lifeMissionActions"></div>
       <button class="primary-button" id="closeLifeMission" type="button">すすむ</button>
     </section>
   </div>

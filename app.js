@@ -157,6 +157,173 @@
   ];
   const jobPath = [[1,1],[1,2],[1,3],[1,4],[2,4],[3,4],[3,3],[3,2],[3,1],[4,1],[5,1],[5,2],[5,3],[5,4],[6,4],[7,4],[7,3],[7,2],[7,1],[8,1],[8,2],[8,3],[8,4]];
   const lifePath = [[1,1],[1,2],[1,3],[1,4],[1,5],[2,5],[2,4],[2,3],[2,2],[2,1]];
+  // ==== 人生版 v2 の盤面データ（40マス／60マス） ====
+  // マス定義はデータ駆動：fx={g,happy,skill,luck,gSet} のステータス増減、
+  // move=前後移動（着地先の効果は連鎖しない）、rest=1回休み、again=もう1回振る、
+  // choice=[{label,fx,result}] の2択、dice={threshold,winFx,loseFx,winText,loseText}
+  // のサイコロ条件イベント（追加のサイコロは手数 rolls に数えない）。
+  const LIFE_STATS0 = { g: 1000, happy: 50, skill: 10, luck: 10 };
+  const LIFE_BASE = [
+    { name: "START", icon: "🌱", text: "人生スタート" },
+    { name: "実家に帰る", icon: "🏠", text: "実家に帰ってのんびり休んだ", fx: { happy: 5 } },
+    { name: "森でのんびり", icon: "🌳", text: "森の中で深呼吸。心がほどけた", fx: { happy: 10 } },
+    { name: "ゲーム三昧", icon: "🎮", text: "ゲームに没頭して腕が上がった（課金もした）", fx: { skill: 5, g: -100 } },
+    { name: "研究する", icon: "🧪", text: "ひらめきが降りてきた！", fx: { skill: 10 } },
+    { name: "お宝発見！", icon: "💰", text: "庭を掘ったらお宝が出てきた！", fx: { g: 1000 } },
+    { name: "推し活で幸せ", icon: "💖", text: "推しの笑顔で元気いっぱい", fx: { happy: 15, g: -300 } },
+    { name: "創作活動でバズる！", icon: "🎨", text: "作品がバズって収入と評判がアップ", fx: { g: 500, skill: 5 } },
+    { name: "カフェでまったり", icon: "☕", text: "カフェでゆったり過ごした", fx: { happy: 5 } },
+    { name: "運試し！", icon: "🎲", text: "運試しのマスだ", again: true },
+    { name: "猫に全財産を貢ぐ…？", icon: "🐱", text: "猫がじっとこちらを見ている。全財産を貢ぐ…？", choice: [
+      { label: "貢ぐ", fx: { gSet: 0, happy: 30 }, result: "猫は満足そうに去っていった。心は満たされた" },
+      { label: "やめておく", fx: {}, result: "猫は不満そうに去っていった" }
+    ] },
+    { name: "魔法の森でアイテムゲット", icon: "🪄", text: "魔法の森で不思議なアイテムを拾った", fx: { luck: 10 } },
+    { name: "突然のトラブル…", icon: "⚠️", text: "思わぬ出費がかさんだ", fx: { g: -400 } },
+    { name: "ゲームで生きていく", icon: "🕹️", text: "ゲームの腕だけで生活できるようになった", fx: { skill: 10, happy: 5 } },
+    { name: "世界一周の旅に出る", icon: "✈️", text: "世界を回って見聞が広がった", fx: { g: -800, happy: 20 } },
+    { name: "宇宙人にスカウトされる！", icon: "👽", text: "宇宙船に乗せてもらって一気にワープ！", move: 3 },
+    { name: "運命の人と出会う…♡", icon: "💘", text: "忘れられない出会いがあった", fx: { happy: 20 } },
+    { name: "大金持ちになるチャンス！", icon: "🎰", text: "一攫千金ルーレット！ サイコロで4以上なら大成功", dice: { threshold: 4, winFx: { g: 2000 }, loseFx: { g: -500 }, winText: "大成功！ お金がざっくざく", loseText: "失敗…手数料を取られた" } },
+    { name: "謎の遺跡でお宝発見", icon: "🏺", text: "遺跡の奥で古代のお宝を見つけた", fx: { g: 800 } },
+    { name: "心のメンテナンス", icon: "🛀", text: "ゆっくりお風呂に入って回復した", fx: { happy: 10 } },
+    { name: "ドクダミの呪い…", icon: "🌿", text: "ドクダミの香りに包まれて道に迷った", move: -3 },
+    { name: "未来を占う", icon: "🔮", text: "占い師が未来をのぞいている。予言を信じる？", choice: [
+      { label: "いい予言を信じる", fx: { luck: 15 }, result: "「大吉」の言葉で運が開けた気がする" },
+      { label: "信じない", fx: { skill: 5 }, result: "自分の力で切り開くことにした" }
+    ] },
+    { name: "一生のんびりスローライフ", icon: "🦥", text: "何もしない贅沢を満喫（腕は少しなまった）", fx: { happy: 10, skill: -5 } },
+    { name: "幽霊屋敷で肝試し…！", icon: "👻", text: "怖かったけど、度胸と笑い話が手に入った", fx: { luck: -10, happy: 10 } },
+    { name: "マイホームを買う！", icon: "🏡", text: "ついに自分の家を手に入れた", fx: { g: -1500, happy: 15 } },
+    { name: "海外旅行へ！", icon: "🧳", text: "海外の空気でリフレッシュ", fx: { g: -600, happy: 15 } },
+    { name: "推しに認知される", icon: "🌟", text: "推しに名前を覚えてもらえた！", fx: { happy: 25, g: -200 } },
+    { name: "資格を取る", icon: "📜", text: "勉強の成果で資格ゲット", fx: { skill: 15, g: -300 } },
+    { name: "宝くじが当たる！", icon: "🎫", text: "宝くじが当たった！（運は少し使い果たした）", fx: { g: 1500, luck: -5 } },
+    { name: "ドクダミ畑に迷い込む", icon: "🌿", text: "ドクダミ畑で一休み", rest: true },
+    { name: "転職する", icon: "💼", text: "転職のチャンス。どちらの会社に行く？", choice: [
+      { label: "ベンチャー企業", fx: { g: 1000, happy: -10 }, result: "忙しいけど収入アップ！" },
+      { label: "のんびり企業", fx: { happy: 10, g: 300 }, result: "穏やかな毎日が始まった" }
+    ] },
+    { name: "猫カフェで癒やされる", icon: "🐈", text: "猫たちに囲まれて至福の時間", fx: { happy: 10, g: -200 } },
+    { name: "副業が当たる", icon: "💻", text: "副業の仕事がうまく回り始めた", fx: { g: 700, skill: 5 } },
+    { name: "台風で足止め", icon: "🌀", text: "台風で外に出られない", rest: true },
+    { name: "恩師と再会", icon: "🎓", text: "恩師の言葉で背中を押された", fx: { skill: 10, happy: 5 } },
+    { name: "小さな親切が返ってくる", icon: "🍀", text: "昔の親切が巡り巡って返ってきた", fx: { luck: 10, happy: 5 } },
+    { name: "衝動買い！", icon: "🛍️", text: "一目惚れして買ってしまった", fx: { g: -500, happy: 10 } },
+    { name: "星空キャンプ", icon: "⛺", text: "満天の星空の下で眠った", fx: { happy: 10 } },
+    { name: "ゴールまであと少し…！", icon: "✨", text: "ゴールが見えてきた。風が追い風になった", fx: { luck: 5 } },
+    { name: "GOAL", icon: "🏁", text: "自分らしい人生！" }
+  ];
+  // 60マス版の拡張マス（40マス列の途中に2個ずつ差し込む）
+  const LIFE_EXTRA = [
+    { name: "占いが大当たり", icon: "🔯", text: "占いの結果がことごとく当たった", fx: { luck: 15 } },
+    { name: "推しのライブ最前列", icon: "🎤", text: "最前列で推しを見られた！", fx: { happy: 20, g: -400 } },
+    { name: "引っ越し", icon: "📦", text: "新しい部屋で気分一新", fx: { happy: 5, g: -300 } },
+    { name: "懐かしのゲームにハマる", icon: "👾", text: "昔のゲームを遊び直して腕と笑顔が戻った", fx: { skill: 5, happy: 5 } },
+    { name: "野良猫がついてくる", icon: "🐈", text: "帰り道、野良猫がついてきた", fx: { happy: 10 } },
+    { name: "臨時収入", icon: "💴", text: "思いがけない臨時収入", fx: { g: 600 } },
+    { name: "スマホを落とす", icon: "📱", text: "画面がバキバキに…修理代が痛い", fx: { g: -350 } },
+    { name: "星に願いを", icon: "🌠", text: "流れ星に願いをかけた", fx: { luck: 10 } },
+    { name: "手作り市で売れる", icon: "🧶", text: "手作りの品が飛ぶように売れた", fx: { g: 400, skill: 5 } },
+    { name: "ドクダミ茶を飲まされる", icon: "🍵", text: "健康にはいいらしいけど…うーん", fx: { happy: -10 } },
+    { name: "散歩で四つ葉", icon: "🍀", text: "四つ葉のクローバーを見つけた", fx: { luck: 10, happy: 5 } },
+    { name: "昔の友達から連絡", icon: "💌", text: "懐かしい友達から便りが届いた", fx: { happy: 10 } },
+    { name: "棚ぼた", icon: "🎁", text: "棚からぼたもち、臨時のおすそ分け", fx: { g: 300 } },
+    { name: "読書の秋", icon: "📚", text: "本の世界に没頭して知識が増えた", fx: { skill: 10 } },
+    { name: "猫に起こされる", icon: "🐱", text: "猫に起こされて二度寝できない（幸せ）", rest: true },
+    { name: "謎の手紙", icon: "✉️", text: "手紙の地図をたどったら近道だった", move: 3 },
+    { name: "物置からお宝", icon: "🗝️", text: "物置の奥から昔のお宝が出てきた", fx: { g: 500 } },
+    { name: "健康診断オールA", icon: "🩺", text: "健康そのもの！と太鼓判を押された", fx: { happy: 10 } },
+    { name: "推し活遠征", icon: "🚄", text: "遠征先で最高のライブだった", fx: { g: -700, happy: 20 } },
+    { name: "小さな奇跡", icon: "🌈", text: "雨上がりに二重の虹が見えた", fx: { luck: 15, happy: 5 } }
+  ];
+  // 60マス版：この base インデックスの直後に拡張マスを2個ずつ差し込む（計+20）
+  const LIFE_INSERT_AFTER = [3, 7, 11, 15, 19, 23, 27, 31, 35, 38];
+  function buildLifeSpaces(size) {
+    if (size !== 60) return LIFE_BASE;
+    const out = [];
+    let e = 0;
+    LIFE_BASE.forEach((s, i) => {
+      out.push(s);
+      if (LIFE_INSERT_AFTER.indexOf(i) >= 0) { out.push(LIFE_EXTRA[e]); out.push(LIFE_EXTRA[e + 1]); e += 2; }
+    });
+    return out;
+  }
+  // 旧盤面（10マス）は従来の lifeSpaces をそのままオブジェクト化して使う
+  const LIFE_LEGACY = lifeSpaces.map((s) => ({ name: s[0], icon: s[1], text: s[2] }));
+  const lifeSpacesCache = {};
+  function lifeSpacesNow() {
+    const size = lifeBoardSize();
+    if (!lifeSpacesCache[size]) {
+      lifeSpacesCache[size] = size === 10 ? LIFE_LEGACY : buildLifeSpaces(size);
+    }
+    return lifeSpacesCache[size];
+  }
+  // くねくね一本道の座標生成（6列グリッド用）。
+  // 行ごとに [開始列, 終了列] を繰り返し、前行の終了列＝次行の開始列にすることで、
+  // 隣接マス同士が必ず上下左右で隣り合う蛇行レイアウトになる。
+  const LIFE_WAVE_SPANS = [[1, 6], [6, 2], [2, 6], [6, 1], [1, 5], [5, 1]];
+  function lifeWavePath(count) {
+    const path = [];
+    let row = 0;
+    while (path.length < count) {
+      const span = LIFE_WAVE_SPANS[row % LIFE_WAVE_SPANS.length];
+      const step = span[1] >= span[0] ? 1 : -1;
+      for (let c = span[0]; ; c += step) {
+        path.push([row + 1, c]);
+        if (path.length >= count || c === span[1]) break;
+      }
+      row++;
+    }
+    return path;
+  }
+  function soloLifeSize() {
+    try { return localStorage.getItem("dokudamiLifeSize") === "60" ? 60 : 40; } catch (e) { return 40; }
+  }
+  // 現在の人生版の盤面サイズ。部屋モードでは部屋設定が優先される。
+  // 部屋設定に board_size が無い部屋は v2 より前の旧盤面（10マス）として扱う
+  // （サーバー側のゴール判定と揃えるための後方互換）。
+  function lifeBoardSize() {
+    const v = roomView();
+    if (v && v.active) {
+      const bs = v.settings && v.settings.board_size;
+      if (bs === 60) return 60;
+      if (bs === 40) return 40;
+      return 10;
+    }
+    return soloLifeSize();
+  }
+  function lifeLast() { return lifeSpacesNow().length - 1; }
+  function lifeLastFromSettings(settings) {
+    const bs = settings && settings.board_size;
+    if (bs === 60) return 59;
+    if (bs === 40) return 39;
+    return 9;
+  }
+  function fmtNum(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ","); }
+  // ステータスの範囲クランプ（Gは0以上、幸福度・スキル・運は0〜999）
+  function clampLifeStats(s) {
+    const src = s && typeof s === "object" ? s : {};
+    const num = (v) => (typeof v === "number" && isFinite(v)) ? Math.floor(v) : 0;
+    const c999 = (v) => Math.max(0, Math.min(999, num(v)));
+    return { g: Math.max(0, num(src.g)), happy: c999(src.happy), skill: c999(src.skill), luck: c999(src.luck) };
+  }
+  // マス効果（fx）を自分のステータスへ反映し、変化の説明リストを返す
+  function applyLifeFx(fx) {
+    if (!fx) return [];
+    const notes = [];
+    const st = { g: life.stats.g, happy: life.stats.happy, skill: life.stats.skill, luck: life.stats.luck };
+    if (typeof fx.gSet === "number") { st.g = fx.gSet; notes.push("所持金が0になった！"); }
+    const names = { g: "所持金", happy: "幸福度", skill: "スキル", luck: "運" };
+    ["g", "happy", "skill", "luck"].forEach((k) => {
+      if (typeof fx[k] === "number" && fx[k] !== 0) {
+        st[k] += fx[k];
+        notes.push(names[k] + " " + (fx[k] > 0 ? "+" : "") + (k === "g" ? fmtNum(fx[k]) + "G" : String(fx[k])));
+      }
+    });
+    life.stats = clampLifeStats(st);
+    return notes;
+  }
   function renderBoard(id, spaces, position, path) {
     const board=$(id); if(!board)return;
     board.innerHTML="";
@@ -222,7 +389,7 @@
     requestAnimationFrame(()=>drawRoute(board));
   }
   const job = {position:0,busy:false,skip:false,rolls:0};
-  const life = {position:0,busy:false,rolls:0};
+  const life = {position:0,busy:false,rolls:0,skip:false,stats:{g:LIFE_STATS0.g,happy:LIFE_STATS0.happy,skill:LIFE_STATS0.skill,luck:LIFE_STATS0.luck}};
   const jobLast = () => jobBoardSpaces.length-1;
   // renderBoard から自分のローカル位置を参照するためのヘルパー（初期化順に依存しないよう try で守る）
   function localBoardPos(id) {
@@ -245,7 +412,7 @@
   function endLifeRoomTurn(){
     const v=roomView();
     if(!roomActive()||(v&&v.game_over))return;
-    if(roomMyTurn())window.DokudamiRoom.move({position:life.position,rolls:life.rolls}).catch(()=>{});
+    if(roomMyTurn())window.DokudamiRoom.move({position:life.position,rolls:life.rolls,skip:life.skip,stats:life.stats}).catch(()=>{});
   }
   function refreshRoomGate(){
     if(!roomActive())return;
@@ -255,7 +422,7 @@
     // 自分のサイコロ演出・移動の最中は、ポーリング由来のゲート更新で
     // ボタンを奪わない（自分の操作はサーバー往復で止めない）
     if($("rollButton")&&!job.busy)$("rollButton").disabled=!mine||job.position>=jobLast();
-    if($("lifeRollButton")&&!life.busy)$("lifeRollButton").disabled=!mine||life.position>=9;
+    if($("lifeRollButton")&&!life.busy)$("lifeRollButton").disabled=!mine||life.position>=lifeLast();
     if($("modalRollButton"))$("modalRollButton").disabled=!mine;
   }
   function applyRoomState(d){
@@ -267,7 +434,7 @@
       // 初回だけ、自分のコマ位置を部屋側の状態に合わせる
       roomSynced=true;
       if(mode==="job"){job.position=Math.max(0,Math.min(jobLast(),me.state.position|0));job.skip=!!me.state.skip;if(typeof me.state.rolls==="number")job.rolls=me.state.rolls;updateJob();}
-      else{life.position=Math.max(0,Math.min(9,me.state.position|0));if(typeof me.state.rolls==="number")life.rolls=me.state.rolls;updateLife();}
+      else{life.position=Math.max(0,Math.min(lifeLastFromSettings(d.settings),me.state.position|0));if(typeof me.state.rolls==="number")life.rolls=me.state.rolls;life.skip=!!me.state.skip;if(me.state.stats)life.stats=clampLifeStats(Object.assign({},LIFE_STATS0,me.state.stats));updateLife();}
     }else{
       // 自分の盤面はローカルが正。他プレイヤーのコマ表示だけ更新する
       if(me&&me.state&&typeof me.state.rolls==="number"){
@@ -284,7 +451,7 @@
   // 順位：ゴールした人が先（到達した通しターン番号 goal_turn の小さい順）。
   // 未ゴールの人はゴールに近い（位置が大きい）順。同条件は参加順で安定させる。
   function computeRanking(view) {
-    const last = view.mode === "job" ? jobLast() : 9;
+    const last = view.mode === "job" ? jobLast() : lifeLastFromSettings(view.settings);
     const rows = (view.players || []).map((p, idx) => {
       const st = p.state || {};
       const pos = typeof st.position === "number" ? st.position : 0;
@@ -293,6 +460,8 @@
         name: p.name || ("プレイヤー" + (idx + 1)),
         pos: pos,
         rolls: typeof st.rolls === "number" ? st.rolls : 0,
+        stats: (view.mode === "life" && st.stats && typeof st.stats === "object")
+          ? clampLifeStats(Object.assign({}, LIFE_STATS0, st.stats)) : null,
         goaled: pos >= last,
         goalTurn: typeof st.goal_turn === "number" ? st.goal_turn : null
       };
@@ -346,7 +515,20 @@
       list.innerHTML = "";
       const icons = ["🐱", "🐶", "🐰", "🦊", "🐻", "🐼"];
       const medals = ["🥇", "🥈", "🥉"];
-      computeRanking(view).forEach((r, i) => {
+      const rows = computeRanking(view);
+      // 人生版の称号：各ステータスの1位に付ける（同点は参加順で先の人）
+      const titles = {};
+      if (view.mode === "life") {
+        [["happy", "👑 最幸の人生"], ["g", "💰 大富豪"], ["skill", "⭐ 天才肌"], ["luck", "🍀 強運の持ち主"]].forEach((pair) => {
+          let best = -1;
+          let bestIdx = -1;
+          rows.forEach((r) => {
+            if (r.stats && r.stats[pair[0]] > best) { best = r.stats[pair[0]]; bestIdx = r.idx; }
+          });
+          if (bestIdx >= 0) titles[bestIdx] = titles[bestIdx] ? titles[bestIdx] + " ・ " + pair[1] : pair[1];
+        });
+      }
+      rows.forEach((r, i) => {
         const li = document.createElement("li");
         li.className = "result-row" + (i === 0 ? " first" : "");
         const name = document.createElement("span");
@@ -357,6 +539,12 @@
         detail.textContent = r.goaled ? `ゴール！ サイコロ ${r.rolls} 回` : `マス ${r.pos} ・ サイコロ ${r.rolls} 回`;
         li.appendChild(name);
         li.appendChild(detail);
+        if (r.stats) {
+          const statsLine = document.createElement("span");
+          statsLine.className = "result-detail";
+          statsLine.textContent = `💰${fmtNum(r.stats.g)}G ❤${r.stats.happy} ⭐${r.stats.skill} 🍀${r.stats.luck}` + (titles[r.idx] ? ` ／ ${titles[r.idx]}` : "");
+          li.appendChild(statsLine);
+        }
         list.appendChild(li);
       });
     }
@@ -514,44 +702,211 @@
 
   const lifeButton=$("lifeRollButton");
   buildDice($("lifeDice"));
+  buildDice($("lifeModalDice"));
   const lifeModal=$("lifeMissionModal");
+  // モーダルの状態："info"（閉じるだけ）／"choice"（2択待ち）／"dice"（条件サイコロ待ち）
+  // ／"again"（もう1回振れるマス。閉じても手番は終わらない）
+  let lifeModalMode="info";
   function openLifeMission(title,text) {
     if(!lifeModal)return;
     if($("lifeMissionTitle"))$("lifeMissionTitle").textContent=title;
     if($("lifeMissionText"))$("lifeMissionText").textContent=text;
     lifeModal.hidden=false;
   }
+  function setLifeActionsEmpty(){const box=$("lifeMissionActions");if(box)box.innerHTML="";}
+  function showLifeClose(show){const b=$("closeLifeMission");if(b)b.style.display=show?"":"none";}
+  function hideLifeModalDice(){const st=$("lifeModalDiceStage");if(st)st.hidden=true;}
+  function setLifeEvent(title,text){
+    if($("lifeEventTitle"))$("lifeEventTitle").textContent=title;
+    if($("lifeEventText"))$("lifeEventText").textContent=text;
+    if($("lifeMissionBarTitle"))$("lifeMissionBarTitle").textContent=title;
+    if($("lifeMissionBarText"))$("lifeMissionBarText").textContent=text;
+  }
   function closeLifeMissionModal() {
+    // 選択・条件サイコロが未解決の間は閉じない（結果が確定してから手番を終える）
+    if(lifeModalMode==="choice"||lifeModalMode==="dice")return;
     if(lifeModal)lifeModal.hidden=true;
-    if(lifeButton)lifeButton.disabled=life.position>=9;
+    hideLifeModalDice();
+    if(lifeModalMode==="again"){
+      // 「もう1回振る」マスでは手番は終わらないので move は送らず、ボタンを戻すだけ
+      lifeModalMode="info";
+      if(lifeButton)lifeButton.disabled=life.position>=lifeLast();
+      refreshRoomGate();
+      return;
+    }
+    if(lifeButton)lifeButton.disabled=life.position>=lifeLast();
     endLifeRoomTurn();
     refreshRoomGate();
   }
+  // v2盤面：止まったマスの効果を解決する（選択・条件サイコロはモーダルで続きを行う）
+  function resolveLifeSpace() {
+    const last=lifeLast();
+    const space=lifeSpacesNow()[life.position];
+    if(!space)return;
+    if(life.position===last){
+      const t="ゴール！自分らしい人生を楽しもう！";
+      setLifeEvent(space.name,t);
+      lifeModalMode="info";setLifeActionsEmpty();showLifeClose(true);
+      openLifeMission(space.name,t);
+      return;
+    }
+    const notes=[];
+    if(space.fx)notes.push.apply(notes,applyLifeFx(space.fx));
+    if(typeof space.move==="number"){
+      // 移動先のマスの効果は連鎖しない（効果は止まったマス1回だけ）
+      life.position=Math.max(0,landedPosition(life.position+space.move,last));
+      notes.push(space.move>0?space.move+"マス進んだ！":(-space.move)+"マス戻った……");
+      if(life.position===last)notes.push("ゴールにたどり着いた！");
+    }
+    if(space.rest){life.skip=true;notes.push("次のターンは1回休み");}
+    let text=space.text;
+    if(notes.length)text=text+"（"+notes.join("／")+"）";
+    setLifeEvent(space.name,text);
+    updateLife();
+    if(space.choice){openLifeChoice(space);return;}
+    if(space.dice){openLifeDiceEvent(space);return;}
+    if(space.again){
+      lifeModalMode="again";setLifeActionsEmpty();showLifeClose(true);
+      openLifeMission(space.name,text+" もう1回サイコロを振れるよ！");
+      return;
+    }
+    lifeModalMode="info";setLifeActionsEmpty();showLifeClose(true);
+    openLifeMission(space.name,text);
+  }
+  function openLifeChoice(space) {
+    lifeModalMode="choice";
+    setLifeActionsEmpty();
+    openLifeMission(space.name,space.text);
+    showLifeClose(false);
+    const box=$("lifeMissionActions");
+    if(!box)return;
+    space.choice.forEach((ch)=>{
+      const btn=document.createElement("button");
+      btn.className="action-button";
+      btn.type="button";
+      btn.textContent=ch.label;
+      btn.addEventListener("click",()=>{
+        const notes=applyLifeFx(ch.fx);
+        updateLife();
+        const t=(ch.result||"")+(notes.length?"（"+notes.join("／")+"）":"");
+        setLifeEvent(space.name,t);
+        if($("lifeMissionText"))$("lifeMissionText").textContent=t;
+        setLifeActionsEmpty();
+        showLifeClose(true);
+        lifeModalMode="info";
+      });
+      box.appendChild(btn);
+    });
+  }
+  function openLifeDiceEvent(space) {
+    lifeModalMode="dice";
+    setLifeActionsEmpty();
+    openLifeMission(space.name,space.text);
+    showLifeClose(false);
+    const stage=$("lifeModalDiceStage");
+    if(stage)stage.hidden=false;
+    buildDice($("lifeModalDice"));
+    const box=$("lifeMissionActions");
+    if(!box)return;
+    const btn=document.createElement("button");
+    btn.className="action-button";
+    btn.type="button";
+    btn.textContent="🎲 サイコロを振る";
+    btn.addEventListener("click",()=>{
+      btn.disabled=true;
+      const n=Math.floor(Math.random()*6)+1; // 追加のサイコロは手数 rolls に数えない
+      tumbleDice($("lifeModalDice"),n,()=>{
+        const win=n>=(space.dice.threshold||4);
+        const notes=applyLifeFx(win?space.dice.winFx:space.dice.loseFx);
+        updateLife();
+        const t=(win?space.dice.winText:space.dice.loseText)+"（"+n+"が出た"+(notes.length?"／"+notes.join("／"):"")+"）";
+        setLifeEvent(space.name,t);
+        if($("lifeMissionText"))$("lifeMissionText").textContent=t;
+        setLifeActionsEmpty();
+        showLifeClose(true);
+        lifeModalMode="info";
+      });
+    });
+    box.appendChild(btn);
+  }
   if($("closeLifeMission"))$("closeLifeMission").addEventListener("click",closeLifeMissionModal);
   if(lifeModal)lifeModal.addEventListener("click",(e)=>{if(e.target===lifeModal)closeLifeMissionModal();});
-  function updateLife(){renderBoard("lifeBoard",lifeSpaces,life.position,lifePath);if($("lifePositionText"))$("lifePositionText").textContent=life.position===0?"START / 0":life.position===9?"GOAL / 9":`マス ${life.position} / 9`;if($("lifeProgressBar"))$("lifeProgressBar").style.width=(life.position/9*100)+"%";if(window.DokudamiSave)window.DokudamiSave.onUpdate("life",{position:life.position});}
+  function lifeRenderSpaces(){
+    return lifeSpacesNow().map((s)=>[s.name,s.icon,s.text,(s.fx||s.choice||s.dice||typeof s.move==="number"||s.rest||s.again)?"fx":""]);
+  }
+  function updateLifeStatsPanel(){
+    const panel=$("lifeStatsPanel");
+    const show=lifeBoardSize()!==10;
+    if(panel)panel.hidden=!show;
+    if(!show)return;
+    if($("statG"))$("statG").textContent=fmtNum(life.stats.g)+" G";
+    if($("statHappy"))$("statHappy").textContent=life.stats.happy;
+    if($("statSkill"))$("statSkill").textContent=life.stats.skill;
+    if($("statLuck"))$("statLuck").textContent=life.stats.luck;
+  }
+  function updateLifeSizePanel(){
+    const panel=$("lifeSizePanel");
+    if(!panel)return;
+    // 部屋モードでは部屋設定の盤面が優先されるので、ソロ用切替は隠す
+    panel.hidden=roomActive();
+    document.querySelectorAll(".life-size-btn").forEach((b)=>{
+      const on=Number(b.getAttribute("data-size"))===soloLifeSize();
+      b.classList.toggle("selected",on);
+      b.setAttribute("aria-pressed",on?"true":"false");
+    });
+  }
+  function updateLife(){
+    const size=lifeBoardSize();
+    const spaces=lifeRenderSpaces();
+    const board=$("lifeBoard");
+    if(board)board.classList.toggle("wave",size!==10);
+    renderBoard("lifeBoard",spaces,life.position,size===10?lifePath:lifeWavePath(spaces.length));
+    const last=lifeLast();
+    if($("lifePositionText"))$("lifePositionText").textContent=life.position===0?"START / 0":life.position===last?`GOAL / ${last}`:`マス ${life.position} / ${last}`;
+    if($("lifeProgressBar"))$("lifeProgressBar").style.width=(life.position/last*100)+"%";
+    updateLifeStatsPanel();
+    updateLifeSizePanel();
+    if(window.DokudamiSave)window.DokudamiSave.onUpdate("life",{position:life.position,rolls:life.rolls,skip:life.skip,stats:life.stats});
+  }
   function rollLifeWith(diceEl, after) {
     if(roomActive()&&!roomMyTurn()){if($("lifeTurnStatus"))$("lifeTurnStatus").textContent="相手のターンだよ";return;}
-    if(life.busy||life.position>=9)return;life.busy=true;if(lifeButton)lifeButton.disabled=true;
+    const last=lifeLast();
+    if(life.busy||life.position>=last)return;
+    if(life.skip){
+      // 1回休み：サイコロは振らず手番だけ終える（手数は増えない）
+      life.skip=false;
+      if(after)after();
+      const t="1回休み";
+      const x="このターンはお休み。次のターンから再開！";
+      setLifeEvent(t,x);
+      if($("lifeTurnStatus"))$("lifeTurnStatus").textContent="1回休みでやり過ごした";
+      lifeModalMode="info";setLifeActionsEmpty();showLifeClose(true);hideLifeModalDice();
+      openLifeMission(t,x);
+      return;
+    }
+    life.busy=true;if(lifeButton)lifeButton.disabled=true;
     life.rolls++;
     const n=Math.floor(Math.random()*6)+1;
     tumbleDice(diceEl,n,()=>{
       const raw=life.position+n;
-      const landed=landedPosition(raw,9);
-      const bounced=landed!==raw&&landed<9;
+      const landed=landedPosition(raw,last);
+      const bounced=landed!==raw&&landed<last;
       life.position=landed;
       updateLife();
       sproutDokudami();
-      const s=lifeSpaces[life.position];
-      const evText=life.position===9?"ゴール！自分らしい人生を楽しもう！":s[2]+"！";
-      $("lifeEventTitle").textContent=s[0];
-      $("lifeEventText").textContent=evText;
-      if($("lifeMissionBarTitle"))$("lifeMissionBarTitle").textContent=s[0];
-      if($("lifeMissionBarText"))$("lifeMissionBarText").textContent=evText;
-      $("lifeTurnStatus").textContent=bounced?`${n}が出た！ ゴールを行き過ぎて ${raw-landed}マス戻った`:`${n}マス進んだ！`;
+      if($("lifeTurnStatus"))$("lifeTurnStatus").textContent=bounced?`${n}が出た！ ゴールを行き過ぎて ${raw-landed}マス戻った`:`${n}マス進んだ！`;
       life.busy=false;if(lifeButton)lifeButton.disabled=true;
       if(after)after();
-      openLifeMission(s[0],evText);
+      if(lifeBoardSize()===10){
+        // 旧盤面は従来どおりのシンプルなイベント表示
+        const s=lifeSpaces[life.position];
+        const evText=life.position===last?"ゴール！自分らしい人生を楽しもう！":s[2]+"！";
+        setLifeEvent(s[0],evText);
+        lifeModalMode="info";setLifeActionsEmpty();showLifeClose(true);hideLifeModalDice();
+        openLifeMission(s[0],evText);
+        return;
+      }
+      resolveLifeSpace();
     });
   }
   if(lifeButton)lifeButton.addEventListener("click",()=>rollLifeWith($("lifeDice"),null));
@@ -559,7 +914,7 @@
   if(lifeResetButton)lifeResetButton.addEventListener("click",()=>{
     if(roomActive()){if($("lifeTurnStatus"))$("lifeTurnStatus").textContent="部屋モード中は最初からにはできないよ";return;}
     if(life.busy)return;
-    life.position=0;life.rolls=0;updateLife();
+    life.position=0;life.rolls=0;life.skip=false;life.stats={g:LIFE_STATS0.g,happy:LIFE_STATS0.happy,skill:LIFE_STATS0.skill,luck:LIFE_STATS0.luck};updateLife();
     const d=$("lifeDice");if(d)d.style.transform=diceTransforms[0];
     if($("lifeEventTitle"))$("lifeEventTitle").textContent="新しい人生のスタート！";
     if($("lifeEventText"))$("lifeEventText").textContent="サイコロを振って、いろんなイベントに出会おう。";
@@ -569,6 +924,19 @@
     const g=$("boardGarden");if(g){g.innerHTML="";seedDokudami();}
     if(lifeModal)lifeModal.hidden=true;
     if(lifeButton)lifeButton.disabled=false;
+  });
+  // ソロプレイ用：盤面の長さ（40/60）の切替。localStorage に保存し、切替時は最初から。
+  // 部屋モードでは部屋設定が優先されるため、このボタンは隠れる（updateLifeSizePanel）。
+  document.querySelectorAll(".life-size-btn").forEach((btn)=>{
+    btn.addEventListener("click",()=>{
+      if(roomActive())return;
+      const size=Number(btn.getAttribute("data-size"))===60?60:40;
+      try{localStorage.setItem("dokudamiLifeSize",String(size));}catch(e){}
+      life.position=0;life.rolls=0;life.skip=false;life.stats={g:LIFE_STATS0.g,happy:LIFE_STATS0.happy,skill:LIFE_STATS0.skill,luck:LIFE_STATS0.luck};
+      updateLife();
+      setLifeEvent("新しい人生のスタート！","サイコロを振って、いろんなイベントに出会おう。");
+      if($("lifeTurnStatus"))$("lifeTurnStatus").textContent=size+"マスの人生でスタート！";
+    });
   });
   updateLife();
   const diceModal=$("diceModal");
@@ -592,7 +960,7 @@
       if(!inRoom){
         window.DokudamiSave.restore(_mode,(st)=>{
           if(_mode==="job"){job.position=Math.max(0,Math.min(jobLast(),st.position|0));job.skip=!!st.skip;updateJob();}
-          else{life.position=Math.max(0,Math.min(9,st.position|0));updateLife();}
+          else{life.position=Math.max(0,Math.min(lifeLast(),st.position|0));if(typeof st.rolls==="number")life.rolls=st.rolls;life.skip=!!st.skip;if(st.stats)life.stats=clampLifeStats(Object.assign({},LIFE_STATS0,st.stats));updateLife();}
         });
       }
     }

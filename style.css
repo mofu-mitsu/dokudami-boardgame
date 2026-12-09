@@ -129,6 +129,24 @@ body.ura-mode .board-cell.event-cell{background:linear-gradient(145deg,#f8eded,#
 .chat-fail{font-size:.64rem;color:#b14e5c;font-weight:700}
 .chat-box .save-row .primary-button{width:auto;flex:none}
 
+/* 人生版 v2：くねくね一本道の盤面（6列グリッド、行ごとに波形にずらす） */
+.board.wave{grid-template-columns:repeat(6,minmax(0,1fr));gap:7px}
+.board.wave .board-cell{min-height:78px;padding:7px 3px}
+.board.wave .cell-name{font-size:.62rem}
+.board.wave .cell-emoji{font-size:1.25rem}
+@media(max-width:540px){.board.wave{gap:4px}.board.wave .board-cell{min-height:62px}.board.wave .cell-name{font-size:.55rem}.board.wave .cell-emoji{font-size:1.05rem}}
+
+/* 人生版 v2：ステータスパネルと盤面サイズ切替 */
+.life-stats strong{font-variant-numeric:tabular-nums;text-align:right}
+.life-size-toggle{display:flex;gap:6px}
+.life-size-toggle .room-mode-btn{flex:none;padding:7px 13px;font-size:.8rem}
+
+/* 人生版イベントモーダル内の追加サイコロと選択ボタン */
+#lifeModalDiceStage[hidden]{display:none}
+.modal-dice-stage{height:118px}
+.mission-modal #lifeMissionActions{margin:4px 0 14px}
+.mission-modal #lifeMissionActions:empty{margin:0}
+
 /* 対戦結果モーダル＋紙吹雪 */
 .result-modal{overflow:hidden}
 .result-list{list-style:none;margin:16px 0 20px;padding:0;display:flex;flex-direction:column;gap:8px;text-align:left}
