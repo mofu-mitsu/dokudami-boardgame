@@ -656,3 +656,14 @@ body.life-page{overflow-x:hidden}
   .life-page .collection-mini-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
   .life-page .side-stat-row strong{white-space:nowrap}
 }
+
+/* ==== 人生版: ゲーム画面ロゴのグリッチ＋建物イラスト (2026-12-11) ==== */
+.bug-header-logo-img{animation:bug-glitch 4s infinite}
+@keyframes bug-glitch{
+ 0%,91%,94%,97%,100%{transform:translate(0);filter:none}
+ 92%{transform:translate(-4px,2px) skewX(-3deg);filter:hue-rotate(90deg) saturate(2)}
+ 93%{transform:translate(4px,-2px);filter:invert(.15)}
+ 95%{transform:translate(-3px,0) scaleY(1.04);filter:hue-rotate(-60deg)}
+ 96%{transform:translate(3px,1px) skewX(2deg);filter:saturate(3)}
+}
+@media(prefers-reduced-motion:reduce){.bug-header-logo-img{animation:none!important}}
