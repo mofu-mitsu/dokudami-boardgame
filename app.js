@@ -538,6 +538,20 @@
       }
       return `<g class="scenery-lot" transform="translate(${sp.x},${sp.y})" opacity="0.72"><ellipse cx="32" cy="40" rx="30" ry="10" fill="#ffffffd8" stroke="#d1a6bd" stroke-dasharray="4 3" stroke-width="1.5"/><text x="32" y="43" text-anchor="middle" font-size="10" fill="#6b3e56" font-weight="800">🌱 ${label}</text></g>`;
     };
+    const areaImgState = {}; // エリア風景イラストの読み込み状態（ok/ng/loading）
+    const areaBg = (id, cx, cy, w, h, fallback) => {
+      if (areaImgState[id] === "ok") {
+        return `<image class="scenery-area-img" href="areas/area-${id}.png" x="${cx - w / 2}" y="${cy - h / 2}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid meet" opacity="0.96"/>`;
+      }
+      if (!areaImgState[id]) {
+        areaImgState[id] = "loading";
+        const probe = new Image();
+        probe.onload = () => { areaImgState[id] = "ok"; renderLifeScenery(); };
+        probe.onerror = () => { areaImgState[id] = "ng"; };
+        probe.src = `areas/area-${id}.png`;
+      }
+      return fallback;
+    };
     const signBoard = (x, y, text, accent) => `
       <g transform="translate(${x},${y})">
         <rect x="-56" y="-12" width="112" height="23" rx="9" fill="#fffaf2" stroke="${accent || '#c49368'}" stroke-width="2"/>
@@ -582,26 +596,15 @@
         </g>
 
         <!-- 上段バンド y~305：のんびり森の生活 / 魔法の国 / 宇宙のバグ領域 -->
-        <ellipse cx="236" cy="312" rx="112" ry="56" fill="#d3f0cc" opacity="0.72"/>
-        <circle cx="195" cy="282" r="22" fill="#9cd394" opacity="0.8"/><circle cx="222" cy="272" r="20" fill="#b5e3ab" opacity="0.85"/>
-        <circle cx="286" cy="288" r="22" fill="#9cd394" opacity="0.75"/>
+        ${areaBg("forest", 236, 300, 265, 175, `<ellipse cx="236" cy="312" rx="112" ry="56" fill="#d3f0cc" opacity="0.72"/><circle cx="195" cy="282" r="22" fill="#9cd394" opacity="0.8"/><circle cx="222" cy="272" r="20" fill="#b5e3ab" opacity="0.85"/><circle cx="286" cy="288" r="22" fill="#9cd394" opacity="0.75"/>`)}
         ${cottageSvg}
         ${signBoard(236, 344, "🌲 のんびり森の生活", "#8ab982")}
 
-        <ellipse cx="500" cy="306" rx="125" ry="54" fill="#ffe6f2" opacity="0.7"/>
+        ${areaBg("magic", 500, 294, 295, 195, `<ellipse cx="500" cy="306" rx="125" ry="54" fill="#ffe6f2" opacity="0.7"/>`)}
         ${castleSvg}
         ${signBoard(500, 336, "🏰 魔法の国", "#d89ab8")}
 
-        <ellipse cx="755" cy="312" rx="142" ry="68" fill="url(#cosmosGrad)"/>
-        <g class="scenery-ufo" transform="translate(778,250)">
-          <polygon points="18,26 42,26 52,58 8,58" fill="#b8f2e6" opacity="0.35"/>
-          <path d="M18 18 Q30 2 42 18 Z" fill="#a8e6ff" stroke="#5d9cec" stroke-width="2"/>
-          <ellipse cx="30" cy="21" rx="22" ry="8" fill="#e0bbf9" stroke="#8e6bb8" stroke-width="2"/>
-        </g>
-        <g transform="translate(674,258)">
-          <circle cx="18" cy="18" r="14" fill="#ffd6a5" stroke="#e09f5a" stroke-width="1.5"/>
-          <ellipse cx="18" cy="18" rx="24" ry="6" fill="none" stroke="#b9a6f7" stroke-width="2.5" transform="rotate(-16 18 18)"/>
-        </g>
+        ${areaBg("cosmos", 755, 300, 330, 215, `<ellipse cx="755" cy="312" rx="142" ry="68" fill="url(#cosmosGrad)"/><g class="scenery-ufo" transform="translate(778,250)"><polygon points="18,26 42,26 52,58 8,58" fill="#b8f2e6" opacity="0.35"/><path d="M18 18 Q30 2 42 18 Z" fill="#a8e6ff" stroke="#5d9cec" stroke-width="2"/><ellipse cx="30" cy="21" rx="22" ry="8" fill="#e0bbf9" stroke="#8e6bb8" stroke-width="2"/></g><g transform="translate(674,258)"><circle cx="18" cy="18" r="14" fill="#ffd6a5" stroke="#e09f5a" stroke-width="1.5"/><ellipse cx="18" cy="18" rx="24" ry="6" fill="none" stroke="#b9a6f7" stroke-width="2.5" transform="rotate(-16 18 18)"/></g>`)}
         <g class="scenery-glitch-tag" opacity="0.88">
           <rect x="656" y="220" width="44" height="15" rx="4" fill="#3a2234" stroke="#ff7aa8" stroke-width="1.2"/>
           <text x="678" y="231" text-anchor="middle" font-size="8.5" font-weight="900" font-family="monospace" fill="#ffeaf4">ERR_404</text>
@@ -613,76 +616,51 @@
         ${signBoard(752, 338, "🛸 宇宙のバグ領域", "#8e7cd6")}
 
         <!-- 下段バンド y~645：キラキラ商店街 / 川＆橋＆夢の島 / 海のリゾート・伝説の洞窟・屋敷 -->
-        <ellipse cx="290" cy="648" rx="145" ry="68" fill="#fff0d9" opacity="0.68"/>
-        <g transform="translate(278,616)">
-          <rect x="0" y="16" width="32" height="24" rx="4" fill="#ffe3ef" stroke="#df99b9" stroke-width="1.5"/>
-          <polygon points="-2,16 16,3 34,16" fill="#f7a8c6"/>
-          <rect x="36" y="10" width="34" height="30" rx="4" fill="#e1f2ff" stroke="#8fbce6" stroke-width="1.5"/>
-          <polygon points="34,10 53,0 72,10" fill="#89c4f4"/>
-        </g>
+        ${areaBg("shopping", 290, 636, 340, 225, `<ellipse cx="290" cy="648" rx="145" ry="68" fill="#fff0d9" opacity="0.68"/><g transform="translate(278,616)"><rect x="0" y="16" width="32" height="24" rx="4" fill="#ffe3ef" stroke="#df99b9" stroke-width="1.5"/><polygon points="-2,16 16,3 34,16" fill="#f7a8c6"/><rect x="36" y="10" width="34" height="30" rx="4" fill="#e1f2ff" stroke="#8fbce6" stroke-width="1.5"/><polygon points="34,10 53,0 72,10" fill="#89c4f4"/></g>`)}
         ${atelierSvg}
         ${cafeSvg}
         ${signBoard(306, 682, "🛍️ キラキラ商店街", "#d99b66")}
 
-        <ellipse cx="545" cy="645" rx="135" ry="66" fill="#cdeeff" opacity="0.78"/>
-        <path d="M435 654 Q545 620 658 654" fill="none" stroke="#c89260" stroke-width="12" stroke-linecap="round"/>
-        <path d="M435 650 Q545 616 658 650" fill="none" stroke="#f0c797" stroke-width="4" stroke-dasharray="10 7"/>
-        <g class="scenery-whale" transform="translate(566,592)">
-          <path d="M8 22 Q20 6 32 22 L20 18 Z" fill="#5aa8e8"/>
-          <path d="M18 6 Q14 -2 9 1 M22 6 Q26 -2 31 1" stroke="#dff4ff" stroke-width="2" fill="none" stroke-linecap="round"/>
-        </g>
+        ${areaBg("dream", 545, 633, 315, 210, `<ellipse cx="545" cy="645" rx="135" ry="66" fill="#cdeeff" opacity="0.78"/><path d="M435 654 Q545 620 658 654" fill="none" stroke="#c89260" stroke-width="12" stroke-linecap="round"/><path d="M435 650 Q545 616 658 650" fill="none" stroke="#f0c797" stroke-width="4" stroke-dasharray="10 7"/><g class="scenery-whale" transform="translate(566,592)"><path d="M8 22 Q20 6 32 22 L20 18 Z" fill="#5aa8e8"/><path d="M18 6 Q14 -2 9 1 M22 6 Q26 -2 31 1" stroke="#dff4ff" stroke-width="2" fill="none" stroke-linecap="round"/></g>`)}
         ${catlandSvg}
         ${signBoard(545, 680, "🌳 夢の島", "#5b9bd5")}
 
-        <ellipse cx="786" cy="645" rx="135" ry="68" fill="url(#seaGrad)"/>
-        <g class="scenery-boat" transform="translate(734,606)">
-          <path d="M2 18 L34 18 L28 26 L8 26 Z" fill="#e59866"/>
-          <polygon points="18,2 18,17 31,17" fill="#fffdf7"/><polygon points="17,6 17,17 6,17" fill="#ffd1dc"/>
-        </g>
-        <g transform="translate(796,592)">
-          <rect x="10" y="18" width="54" height="28" rx="4" fill="#7c639c" stroke="#533d73" stroke-width="1.8"/>
-          <polygon points="8,18 20,3 32,18" fill="#5e4682"/><polygon points="30,18 40,0 50,18" fill="#4f3970"/><polygon points="48,18 58,3 68,18" fill="#5e4682"/>
-          <rect x="31" y="29" width="12" height="17" rx="6" fill="#ffd97d"/>
-        </g>
+        ${areaBg("sea", 712, 633, 185, 165, `<ellipse cx="786" cy="645" rx="135" ry="68" fill="url(#seaGrad)"/><g class="scenery-boat" transform="translate(734,606)"><path d="M2 18 L34 18 L28 26 L8 26 Z" fill="#e59866"/><polygon points="18,2 18,17 31,17" fill="#fffdf7"/><polygon points="17,6 17,17 6,17" fill="#ffd1dc"/></g>`)}
+        ${areaBg("haunted", 862, 633, 185, 165, `<g transform="translate(796,592)"><rect x="10" y="18" width="54" height="28" rx="4" fill="#7c639c" stroke="#533d73" stroke-width="1.8"/><polygon points="8,18 20,3 32,18" fill="#5e4682"/><polygon points="30,18 40,0 50,18" fill="#4f3970"/><polygon points="48,18 58,3 68,18" fill="#5e4682"/><rect x="31" y="29" width="12" height="17" rx="6" fill="#ffd97d"/></g>`)}
         ${signBoard(786, 680, "🏝️ 海＆👻 屋敷", "#5b9bd5")}
 
         <!-- 下辺中央ポケット y~930：伝説の洞窟 -->
-        <ellipse cx="520" cy="935" rx="150" ry="38" fill="#e2d8f8" opacity="0.72"/>
+        ${areaBg("cave", 520, 918, 300, 150, `<ellipse cx="520" cy="935" rx="150" ry="38" fill="#e2d8f8" opacity="0.72"/>`)}
         ${signBoard(520, 938, "💎 伝説の洞窟へ続く道", "#7c639c")}
     ` : `
         <!-- 60マス版：広大な4段ポケット配置 -->
-        <ellipse cx="232" cy="260" rx="115" ry="52" fill="#d3f0cc" opacity="0.72"/>
+        ${areaBg("forest", 232, 248, 270, 180, `<ellipse cx="232" cy="260" rx="115" ry="52" fill="#d3f0cc" opacity="0.72"/>`)}
         ${cottageSvg}
         ${signBoard(236, 294, "🌲 のんびり森の生活", "#8ab982")}
 
-        <ellipse cx="500" cy="252" rx="125" ry="50" fill="#ffe6f2" opacity="0.7"/>
+        ${areaBg("magic", 500, 240, 295, 195, `<ellipse cx="500" cy="252" rx="125" ry="50" fill="#ffe6f2" opacity="0.7"/>`)}
         ${castleSvg}
         ${signBoard(500, 286, "🏰 魔法の国", "#d89ab8")}
 
-        <ellipse cx="766" cy="258" rx="135" ry="62" fill="url(#cosmosGrad)"/>
-        <g class="scenery-ufo" transform="translate(790,196)">
-          <path d="M18 18 Q30 2 42 18 Z" fill="#a8e6ff" stroke="#5d9cec" stroke-width="2"/>
-          <ellipse cx="30" cy="21" rx="22" ry="8" fill="#e0bbf9" stroke="#8e6bb8" stroke-width="2"/>
-        </g>
+        ${areaBg("cosmos", 766, 246, 320, 210, `<ellipse cx="766" cy="258" rx="135" ry="62" fill="url(#cosmosGrad)"/><g class="scenery-ufo" transform="translate(790,196)"><path d="M18 18 Q30 2 42 18 Z" fill="#a8e6ff" stroke="#5d9cec" stroke-width="2"/><ellipse cx="30" cy="21" rx="22" ry="8" fill="#e0bbf9" stroke="#8e6bb8" stroke-width="2"/></g>`)}
         ${signBoard(766, 286, "🛸 宇宙のバグ領域", "#8e7cd6")}
 
-        <ellipse cx="320" cy="542" rx="152" ry="56" fill="#fff0d9" opacity="0.68"/>
+        ${areaBg("shopping", 320, 530, 350, 230, `<ellipse cx="320" cy="542" rx="152" ry="56" fill="#fff0d9" opacity="0.68"/>`)}
         ${atelierSvg}
         ${cafeSvg}
         ${signBoard(340, 578, "🛍️ キラキラ商店街", "#d99b66")}
 
-        <ellipse cx="670" cy="542" rx="145" ry="56" fill="#cdeeff" opacity="0.78"/>
-        <path d="M565 546 Q670 512 775 546" fill="none" stroke="#c89260" stroke-width="11" stroke-linecap="round"/>
+        ${areaBg("dream", 670, 530, 340, 225, `<ellipse cx="670" cy="542" rx="145" ry="56" fill="#cdeeff" opacity="0.78"/><path d="M565 546 Q670 512 775 546" fill="none" stroke="#c89260" stroke-width="11" stroke-linecap="round"/>`)}
         ${signBoard(670, 572, "🌉 星降る橋", "#5b9bd5")}
 
-        <ellipse cx="320" cy="832" rx="145" ry="56" fill="url(#seaGrad)"/>
+        ${areaBg("sea", 320, 820, 340, 225, `<ellipse cx="320" cy="832" rx="145" ry="56" fill="url(#seaGrad)"/>`)}
         ${signBoard(320, 850, "🏝️ 海のリゾート", "#5b9bd5")}
 
-        <ellipse cx="552" cy="832" rx="125" ry="56" fill="#d9f5eb" opacity="0.78"/>
+        ${areaBg("dream", 552, 820, 295, 195, `<ellipse cx="552" cy="832" rx="125" ry="56" fill="#d9f5eb" opacity="0.78"/>`)}
         ${catlandSvg}
         ${signBoard(552, 862, "🌳 夢の島", "#68b092")}
 
-        <ellipse cx="770" cy="832" rx="120" ry="54" fill="#e4d6f5" opacity="0.74"/>
+        ${areaBg("haunted", 770, 820, 285, 190, `<ellipse cx="770" cy="832" rx="120" ry="54" fill="#e4d6f5" opacity="0.74"/>`)}
         ${signBoard(770, 850, "👻 呪われた屋敷", "#7c639c")}
     `;
 
