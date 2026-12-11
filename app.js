@@ -591,6 +591,14 @@
           <circle cx="18" cy="18" r="14" fill="#ffd6a5" stroke="#e09f5a" stroke-width="1.5"/>
           <ellipse cx="18" cy="18" rx="24" ry="6" fill="none" stroke="#b9a6f7" stroke-width="2.5" transform="rotate(-16 18 18)"/>
         </g>
+        <g class="scenery-glitch-tag" opacity="0.88">
+          <rect x="656" y="220" width="44" height="15" rx="4" fill="#3a2234" stroke="#ff7aa8" stroke-width="1.2"/>
+          <text x="678" y="231" text-anchor="middle" font-size="8.5" font-weight="900" font-family="monospace" fill="#ffeaf4">ERR_404</text>
+          <rect x="822" y="232" width="40" height="15" rx="4" fill="#fff" stroke="#4cc9f0" stroke-width="1.4"/>
+          <text x="842" y="243" text-anchor="middle" font-size="8.5" font-weight="900" font-family="monospace" fill="#5b2d44">BUG?</text>
+          <rect x="734" y="210" width="7" height="7" fill="#ff5c9c" opacity="0.7"/>
+          <rect x="743" y="214" width="5" height="5" fill="#4cc9f0" opacity="0.75"/>
+        </g>
         ${signBoard(752, 338, "🛸 宇宙のバグ領域", "#8e7cd6")}
 
         <!-- 下段バンド y~645：キラキラ商店街 / 川＆橋＆夢の島 / 海のリゾート・伝説の洞窟・屋敷 -->
@@ -1313,8 +1321,171 @@
   }
   let lastLifeRollSummary = "";
   let pendingResetKind = "";
-  function openLifeMission(title,text,animKind) {
+  let screenGlitchTimer = null;
+  const BUG_SPACE_TITLES = ["猫に全財産を貢ぐ…？", "突然のトラブル…", "スマホを落とす", "懐かしのゲームにハマる", "ゲームで生きていく"];
+  const SPARKLE_SPACE_TITLES = ["推しに認知される", "推しのライブ最前列", "推し活で幸せ", "未来を占う"];
+  const RANDOM_BUG_QUIPS = [
+    "⚠️ 人生が少しバグりました（仕様です）",
+    "👾 GLITCH! 猫が裏で世界線を調整中…",
+    "💾 進行データは安全です…たぶん！",
+    "🌀 バグ予報：このあと予想外の展開があるかも？"
+  ];
+  function inferSpaceFxTheme(space, pos, last) {
+    if (!space) return "default";
+    if (typeof pos === "number" && typeof last === "number" && pos === last) return "goal";
+    if (typeof space.move === "number") return space.move > 0 ? "warp" : "curse";
+    if (space.anim === "curse" || space.name === "幽霊屋敷で肝試し…！" || space.name === "ドクダミ茶を飲まされる") return "curse";
+    if (BUG_SPACE_TITLES.includes(space.name)) return "bug";
+    if (space.treasure || space.name === "お宝発見！" || space.name === "宝くじが当たる！" || space.name === "大金持ちになるチャンス！" || space.name === "謎の遺跡でお宝発見") return "jackpot";
+    if (space.again || SPARKLE_SPACE_TITLES.includes(space.name)) return "sparkle";
+    if (space.rest) return "rest";
+    return "default";
+  }
+  function playEventSound(theme) {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      const ctx = new AC();
+      const seq = theme === "jackpot" || theme === "goal"
+        ? [[523.25, 0, "triangle", 0.08], [659.25, 0.07, "triangle", 0.08], [783.99, 0.14, "triangle", 0.09], [1046.5, 0.21, "triangle", 0.1], [1318.5, 0.29, "triangle", 0.08]]
+        : theme === "warp"
+          ? [[330, 0, "sine", 0.07], [494, 0.06, "sine", 0.08], [740, 0.12, "sine", 0.09], [1108, 0.18, "sine", 0.08]]
+          : theme === "bug"
+            ? [[620, 0, "square", 0.04], [310, 0.05, "square", 0.04], [780, 0.1, "square", 0.04], [420, 0.15, "square", 0.04]]
+            : theme === "curse"
+              ? [[392, 0, "sawtooth", 0.04], [349, 0.08, "sawtooth", 0.04], [293, 0.16, "sawtooth", 0.04], [246, 0.24, "sawtooth", 0.035]]
+              : theme === "sparkle"
+                ? [[587.33, 0, "sine", 0.07], [783.99, 0.07, "sine", 0.07], [987.77, 0.14, "sine", 0.08]]
+                : [];
+      seq.forEach((n) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = n[2];
+        osc.frequency.value = n[0];
+        const t0 = ctx.currentTime + n[1];
+        gain.gain.setValueAtTime(0.001, t0);
+        gain.gain.exponentialRampToValueAtTime(n[3], t0 + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.22);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(t0);
+        osc.stop(t0 + 0.24);
+      });
+    } catch (e) {}
+  }
+  function triggerScreenGlitch(bannerText, tone) {
+    const world = $("lifeWorldPanel");
+    const overlay = $("lifeGlitchOverlay");
+    const banner = $("lifeGlitchBanner");
+    if (world && world.classList) {
+      world.classList.remove("is-glitching");
+      if (typeof world.offsetWidth === "number") void world.offsetWidth;
+      world.classList.add("is-glitching");
+    }
+    if (overlay) {
+      if (overlay.setAttribute) overlay.setAttribute("data-tone", tone || "bug");
+      if (banner) banner.textContent = bannerText || "⚠️ SYSTEM BUG DETECTED!";
+      overlay.hidden = false;
+    }
+    if (screenGlitchTimer) clearTimeout(screenGlitchTimer);
+    screenGlitchTimer = setTimeout(() => {
+      if (world && world.classList) world.classList.remove("is-glitching");
+      if (overlay) overlay.hidden = true;
+    }, 950);
+  }
+  function triggerSpaceLandingFx(pos, space, theme) {
+    const layer = $("lifeBuildFxLayer");
+    const spaces = lifeSpacesNow();
+    if (!layer || !spaces || spaces.length <= 10 || !theme || theme === "default" || theme === "rest") return;
+    const pts = lifeFreePath(spaces.length);
+    const pt = pts[Math.max(0, Math.min(pts.length - 1, pos))];
+    if (!pt) return;
+    const iconsByTheme = {
+      bug: ["👾", "⚠️", "⚡", "💥"],
+      warp: ["🛸", "✨", "🌀", "⭐"],
+      curse: ["🌿", "👻", "💨", "⚡"],
+      jackpot: ["💎", "🪙", "✨", "🎉"],
+      goal: ["🏁", "👑", "🌈", "🎉"],
+      sparkle: ["💖", "⭐", "✨", "🎲"]
+    };
+    const labelByTheme = {
+      bug: "⚠️ BUG発生！",
+      warp: "🛸 宇宙ワープ！",
+      curse: "🌿 ドクダミ注意報！",
+      jackpot: space && space.treasure ? "💎 お宝GET！" : "💰 大当たり！",
+      goal: "🏁 祝・ゴール！",
+      sparkle: "✨ 運命の瞬間！"
+    };
+    const icons = iconsByTheme[theme] || iconsByTheme.sparkle;
+    const fx = document.createElement("div");
+    fx.className = "space-fx-burst theme-" + theme;
+    fx.style.left = pt.x.toFixed(2) + "%";
+    fx.style.top = pt.y.toFixed(2) + "%";
+    const particlesHtml = icons.map((ic, idx) => {
+      const angle = (idx / icons.length) * Math.PI * 2 - Math.PI / 4;
+      const dx = Math.round(Math.cos(angle) * 58);
+      const dy = Math.round(Math.sin(angle) * 48 - 10);
+      return `<span class="space-fx-particle" style="--dx:${dx}px;--dy:${dy}px" aria-hidden="true">${ic}</span>`;
+    }).join("");
+    fx.innerHTML = `<span class="space-fx-ring theme-${theme}"></span>${particlesHtml}<span class="space-fx-label theme-${theme}">${labelByTheme[theme] || "✨ EVENT!"}</span>`;
+    layer.appendChild(fx);
+    setTimeout(() => {
+      if (fx.parentNode) fx.parentNode.removeChild(fx);
+    }, 1800);
+  }
+  function launchMissionFxParticles(theme) {
+    const layer = $("lifeMissionFxLayer");
+    if (!layer) return;
+    layer.innerHTML = "";
+    if (!theme || theme === "default" || theme === "rest") return;
+    const palette = theme === "bug"
+      ? ["👾", "⚠️", "0", "1", "⚡"]
+      : theme === "warp"
+        ? ["🛸", "✨", "⭐", "🪐", "🌀"]
+        : theme === "curse"
+          ? ["🌿", "👻", "💨", "🔮"]
+          : theme === "jackpot" || theme === "goal"
+            ? ["💎", "🪙", "✨", "👑", "🎉"]
+            : ["💖", "⭐", "✨", "🎲"];
+    const count = theme === "goal" || theme === "jackpot" ? 16 : 12;
+    for (let i = 0; i < count; i++) {
+      const p = document.createElement("span");
+      p.className = "mission-fx-particle theme-" + theme;
+      p.textContent = palette[i % palette.length];
+      p.style.left = (8 + (i * 84) / count + (i % 3) * 2).toFixed(1) + "%";
+      p.style.setProperty("--mx", ((i % 2 === 0 ? 1 : -1) * (18 + (i % 4) * 14)) + "px");
+      p.style.animationDelay = ((i % 5) * 0.06).toFixed(2) + "s";
+      layer.appendChild(p);
+    }
+  }
+  function openLifeMission(title,text,animKind,fxTheme) {
     if(!lifeModal)return;
+    const theme = fxTheme || "default";
+    const card = $("lifeMissionCard") || (lifeModal.querySelector ? lifeModal.querySelector(".mission-modal") : null);
+    if (card) {
+      if (card.setAttribute) card.setAttribute("data-fx-theme", theme);
+      if (card.classList) {
+        card.classList.remove("is-dramatic");
+        if (theme !== "default" && theme !== "rest") {
+          if (typeof card.offsetWidth === "number") void card.offsetWidth;
+          card.classList.add("is-dramatic");
+        }
+      }
+    }
+    const tagMap = {
+      bug: "⚠️ LIFE BUG EVENT!",
+      warp: "🛸 SPACE WARP EVENT!",
+      curse: "🌿 CURSE HAPPENING!",
+      jackpot: "💎 JACKPOT & TREASURE!",
+      goal: "🏁 GRAND GOAL!!",
+      sparkle: "✨ SPECIAL MOMENT!"
+    };
+    const tagEl = $("lifeMissionFxTag");
+    if (tagEl) {
+      const label = tagMap[theme] || "";
+      tagEl.hidden = !label;
+      if (label) tagEl.textContent = label;
+    }
     const sumEl = $("lifeMissionRollSummary");
     if (sumEl) {
       sumEl.hidden = !lastLifeRollSummary;
@@ -1323,6 +1494,8 @@
     if($("lifeMissionTitle"))$("lifeMissionTitle").textContent=title;
     if($("lifeMissionText"))$("lifeMissionText").textContent=text;
     renderEventAnim($("lifeEventAnim"), animKind||"default");
+    launchMissionFxParticles(theme);
+    if (theme !== "default" && theme !== "rest") playEventSound(theme);
     lifeModal.hidden=false;
   }
   function setLifeActionsEmpty(){const box=$("lifeMissionActions");if(box)box.innerHTML="";}
@@ -1402,6 +1575,7 @@
     const last=lifeLast();
     const space=lifeSpacesNow()[life.position];
     if(!space)return;
+    const fxTheme=inferSpaceFxTheme(space, life.position, last);
     if(life.position===last){
       const bCount=(life.buildings||[]).length;
       const tCount=(life.treasures||[]).length;
@@ -1410,8 +1584,9 @@
       const t="ゴール！自分らしい人生を楽しもう！"+extra;
       setLifeEvent(space.name,t);
       if($("lifeGuideText"))$("lifeGuideText").textContent="ゴールおめでとう！これまでの歩みとマイタウンを振り返ろう✨";
+      triggerSpaceLandingFx(life.position, space, "goal");
       lifeModalMode="info";setLifeActionsEmpty();showLifeClose(true);
-      openLifeMission(space.name,t,"goal");
+      openLifeMission(space.name,t,"goal","goal");
       return;
     }
     const notes=[];
@@ -1434,23 +1609,38 @@
     let text=space.text;
     if(notes.length)text=text+"（"+notes.join("／")+"）";
     setLifeEvent(space.name,text);
-    if($("lifeGuideText"))$("lifeGuideText").textContent=`「${space.name}」に到着！ ${notes.length?notes[0]:"どんな展開になるかな？"}`;
+    const shouldRandomGlitch = fxTheme==="default" && Math.random() < 0.22;
+    if($("lifeGuideText")){
+      $("lifeGuideText").textContent = shouldRandomGlitch
+        ? "🐱「おや？ 今のちょっとバグったかも…？（仕様です✨）」"
+        : `「${space.name}」に到着！ ${notes.length?notes[0]:"どんな展開になるかな？"}`;
+    }
     updateLife();
+    triggerSpaceLandingFx(life.position, space, fxTheme);
+    if (fxTheme==="bug" || fxTheme==="warp" || fxTheme==="curse") {
+      const glitchBanner = fxTheme==="warp"
+        ? `🛸 WARP BUG! ${space.name}`
+        : (fxTheme==="curse" ? `🌿 GLITCH! ${space.name}` : `⚠️ SYSTEM BUG! ${space.name}`);
+      triggerScreenGlitch(glitchBanner, fxTheme);
+    } else if (shouldRandomGlitch) {
+      triggerScreenGlitch(RANDOM_BUG_QUIPS[Math.floor(Math.random() * RANDOM_BUG_QUIPS.length)], "bug");
+    }
     const animKind=inferLifeAnimKind(space);
-    if(space.choice){openLifeChoice(space,animKind);return;}
-    if(space.dice){openLifeDiceEvent(space,animKind);return;}
+    const modalTheme=life.position===last?"goal":fxTheme;
+    if(space.choice){openLifeChoice(space,animKind,modalTheme);return;}
+    if(space.dice){openLifeDiceEvent(space,animKind,modalTheme);return;}
     if(space.again){
       lifeModalMode="again";setLifeActionsEmpty();showLifeClose(true);
-      openLifeMission(space.name,text+" もう1回サイコロを振れるよ！",animKind);
+      openLifeMission(space.name,text+" もう1回サイコロを振れるよ！",animKind,modalTheme);
       return;
     }
     lifeModalMode="info";setLifeActionsEmpty();showLifeClose(true);
-    openLifeMission(space.name,text,life.position===last?"goal":animKind);
+    openLifeMission(space.name,text,life.position===last?"goal":animKind,modalTheme);
   }
-  function openLifeChoice(space,animKind) {
+  function openLifeChoice(space,animKind,fxTheme) {
     lifeModalMode="choice";
     setLifeActionsEmpty();
-    openLifeMission(space.name,space.text,animKind||inferLifeAnimKind(space));
+    openLifeMission(space.name,space.text,animKind||inferLifeAnimKind(space),fxTheme||inferSpaceFxTheme(space));
     showLifeClose(false);
     const box=$("lifeMissionActions");
     if(!box)return;
@@ -1468,6 +1658,14 @@
         if($("lifeGuideText"))$("lifeGuideText").textContent=t;
         const fx=ch.fx||{};
         renderEventAnim($("lifeEventAnim"),fx.g>0?"coin":(fx.gSet===0||fx.g<0?"spend":(fx.happy>0?"heart":(fx.skill>0?"skill":(fx.luck>0?"luck":"default")))));
+        if(fx.gSet===0){
+          launchMissionFxParticles("bug");
+          triggerScreenGlitch("🐱💸 BUG! 所持金がすべて猫に吸われた！", "bug");
+          playEventSound("bug");
+        }else if((fx.happy||0)>=15||(fx.luck||0)>=15||(fx.g||0)>=800){
+          launchMissionFxParticles("jackpot");
+          playEventSound("jackpot");
+        }
         setLifeActionsEmpty();
         showLifeClose(true);
         lifeModalMode="info";
@@ -1475,10 +1673,10 @@
       box.appendChild(btn);
     });
   }
-  function openLifeDiceEvent(space,animKind) {
+  function openLifeDiceEvent(space,animKind,fxTheme) {
     lifeModalMode="dice";
     setLifeActionsEmpty();
-    openLifeMission(space.name,space.text,animKind||inferLifeAnimKind(space));
+    openLifeMission(space.name,space.text,animKind||inferLifeAnimKind(space),fxTheme||inferSpaceFxTheme(space));
     showLifeClose(false);
     const stage=$("lifeModalDiceStage");
     if(stage)stage.hidden=false;
@@ -1501,6 +1699,8 @@
         if($("lifeMissionText"))$("lifeMissionText").textContent=t;
         if($("lifeGuideText"))$("lifeGuideText").textContent=t;
         renderEventAnim($("lifeEventAnim"),win?"coin":"spend");
+        launchMissionFxParticles(win?"jackpot":"bug");
+        playEventSound(win?"jackpot":"curse");
         setLifeActionsEmpty();
         showLifeClose(true);
         lifeModalMode="info";

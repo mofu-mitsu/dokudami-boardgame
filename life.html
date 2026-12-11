@@ -234,8 +234,10 @@
   </div>
 
   <div class="modal-backdrop" id="lifeMissionModal" hidden>
-    <section class="roulette-modal mission-modal" role="dialog" aria-modal="true" aria-labelledby="lifeMissionTitle">
+    <section class="roulette-modal mission-modal" id="lifeMissionCard" role="dialog" aria-modal="true" aria-labelledby="lifeMissionTitle">
+      <div class="mission-fx-burst-layer" id="lifeMissionFxLayer" aria-hidden="true"></div>
       <p class="eyebrow">LIFE EVENT</p>
+      <p class="mission-fx-tag" id="lifeMissionFxTag" hidden></p>
       <p class="mission-roll-summary" id="lifeMissionRollSummary" hidden></p>
       <div class="event-fx-stage" id="lifeEventAnim" aria-hidden="true"></div>
       <h2 id="lifeMissionTitle">イベント</h2>
@@ -300,6 +302,12 @@
         <button class="ghost-button" id="cancelResetBtn" type="button">キャンセル</button>
       </div>
     </section>
+  </div>
+
+  <div class="life-glitch-overlay" id="lifeGlitchOverlay" hidden aria-hidden="true">
+    <span class="glitch-slice s1"></span>
+    <span class="glitch-slice s2"></span>
+    <span class="glitch-banner" id="lifeGlitchBanner">⚠️ SYSTEM BUG DETECTED!</span>
   </div>
 
   <script src="save.js"></script>
