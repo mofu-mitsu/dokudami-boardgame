@@ -14,6 +14,17 @@
   <title>人生バグってます。</title>
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+<style>
+.bug-logo-wrap{display:block;position:relative}
+.bug-logo{max-width:min(680px,94vw);width:100%;height:auto;animation:bug-glitch 4s infinite}
+@keyframes bug-glitch{
+ 0%,91%,94%,97%,100%{transform:translate(0);filter:none}
+ 92%{transform:translate(-4px,2px) skewX(-3deg);filter:hue-rotate(90deg) saturate(2)}
+ 93%{transform:translate(4px,-2px);filter:invert(.15)}
+ 95%{transform:translate(-3px,0) scaleY(1.04);filter:hue-rotate(-60deg)}
+ 96%{transform:translate(3px,1px) skewX(2deg);filter:saturate(3)}
+}
+</style>
 </head>
 <body class="home-page life-home-page" data-page-mode="life">
   <div class="garden bug-garden" aria-hidden="true" id="garden"></div>
@@ -29,7 +40,7 @@
         <span class="bug-title-crown">👑</span>
         <span class="bug-chip-tag">🐱 Lv.999</span>
       </span>
-      <span class="bug-title-main" data-text="人生バグってます。">人生バグってます。</span>
+      <span class="bug-logo-wrap"><img class="bug-logo" src="jinsei-logo.png" alt="人生バグってます。"></span>
       <span class="bug-title-sub">〜 仕様です。どんな人生も、たのしい！ 〜</span>
     </h1>
     <div class="bug-glitch-ticker" aria-hidden="true">
