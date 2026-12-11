@@ -623,3 +623,36 @@ body.ura-mode .board-cell.event-cell{background:linear-gradient(145deg,#f8eded,#
 
 
 
+
+/* ==== 人生版: ロゴ画像・ガイド猫・スマホ崩れ修正 (2026-12-11) ==== */
+.bug-header-logo-img{display:block;width:min(300px,58vw);height:auto}
+.guide-avatar{overflow:visible;background:none;border:none}
+.guide-cat-img{width:52px;height:52px;object-fit:contain;display:block}
+body.life-page{overflow-x:hidden}
+.life-page .life-header{flex-wrap:wrap}
+.life-page .header-left-cluster,.life-page .life-top-nav,.life-page .header-right-hud{min-width:0}
+.life-page .life-game-layout>*{min-width:0}
+.life-page .life-world-panel,.life-page .life-control-panel{min-width:0;max-width:100%}
+.life-page .life-map-viewport{max-width:100%}
+.life-page .mission-bar{max-width:calc(100vw - 24px)}
+.life-page img{max-width:100%}
+@media(max-width:600px){
+  .life-page .life-header{padding:8px 10px;gap:8px}
+  .life-page .header-left-cluster{width:100%;flex-wrap:nowrap;gap:8px}
+  .bug-header-logo-img{width:min(230px,56vw)}
+  .life-page .bug-logo-sub{font-size:.6rem}
+  .life-page .door-link{padding:7px 9px;font-size:.72rem}
+  .life-page .life-top-nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:100%;gap:3px}
+  .life-page .top-nav-btn{justify-content:center;padding:6px 2px;font-size:.66rem;gap:3px;min-width:0}
+  .life-page .nav-btn-icon{width:20px;height:20px;font-size:.66rem}
+  .life-page .header-right-hud{width:100%}
+  .life-page .hud-stats-cluster{grid-template-columns:repeat(4,minmax(0,1fr));gap:2px 4px;padding:6px 8px;width:100%}
+  .life-page .hud-stat{justify-content:center;gap:3px;font-size:.68rem;white-space:nowrap}
+  .life-page .hud-icon{font-size:.78rem}
+  .life-page .life-game-layout{padding:10px 8px 92px;gap:12px}
+  .life-page .life-bottom-bar{gap:8px}
+  .life-page .life-guide-bubble{min-width:0;width:100%}
+  .guide-cat-img{width:46px;height:46px}
+  .life-page .collection-mini-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .life-page .side-stat-row strong{white-space:nowrap}
+}
