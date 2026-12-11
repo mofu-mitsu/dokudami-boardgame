@@ -512,6 +512,7 @@
   // エリア別の背景ワールド（広大なS字バンドの谷間に風景＋川と木の橋＋建築スポットを配置）
   let recentBuiltId = "";
   const buildingImgState = {}; // 建物イラストの読み込み状態（ok/ng/loading）
+  const areaImgState = {}; // エリア風景イラストの読み込み状態（ok/ng/loading）
   function renderLifeScenery(justBuiltId) {
     const sc = $("lifeScenery");
     if (!sc) return;
@@ -538,7 +539,6 @@
       }
       return `<g class="scenery-lot" transform="translate(${sp.x},${sp.y})" opacity="0.72"><ellipse cx="32" cy="40" rx="30" ry="10" fill="#ffffffd8" stroke="#d1a6bd" stroke-dasharray="4 3" stroke-width="1.5"/><text x="32" y="43" text-anchor="middle" font-size="10" fill="#6b3e56" font-weight="800">🌱 ${label}</text></g>`;
     };
-    const areaImgState = {}; // エリア風景イラストの読み込み状態（ok/ng/loading）
     const areaBg = (id, cx, cy, w, h, fallback) => {
       if (areaImgState[id] === "ok") {
         return `<image class="scenery-area-img" href="areas/area-${id}.png" x="${cx - w / 2}" y="${cy - h / 2}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid meet" opacity="0.96"/>`;
