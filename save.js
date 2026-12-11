@@ -322,6 +322,8 @@
   var lastSentJson = "";   // 直近に送った（送信中の）state の JSON。二重送信防止用
   var chatLocal = [];      // チャットの楽観表示分 {name, body, at, failed}
   var pendingInvite = null; // {room_code, invite_token}
+  var seenChatKeys = {};   // トースト通知済みのチャットキー
+  var chatBaselineReady = false;
 
   function pageMode() {
     if (document.getElementById("jobBoard")) return "job";
@@ -369,6 +371,8 @@
     spentBaseTurn = null;
     lastSentJson = "";
     chatLocal = [];
+    seenChatKeys = {};
+    chatBaselineReady = false;
   }
 
   function setRoomStatus(text) {
@@ -402,6 +406,7 @@
           turnSpent = false;
         }
         pruneChatLocal(d);
+        notifyIncomingChat(d);
         storeSession();
         renderPanel();
         notify(d);
@@ -580,6 +585,76 @@
     });
   }
 
+  function chatMsgKey(m) {
+    return (m && m.name ? m.name : "") + "|" + (m && m.at ? m.at : "") + "|" + (m && m.body ? m.body : "");
+  }
+
+  function showChatToast(m, senderIdx) {
+    if (typeof document === "undefined" || !document.body) return;
+    var wrap = document.getElementById("chatToastContainer");
+    if (!wrap) {
+      wrap = document.createElement("div");
+      wrap.id = "chatToastContainer";
+      wrap.className = "chat-toast-container";
+      wrap.setAttribute("aria-live", "polite");
+      document.body.appendChild(wrap);
+    }
+    while (wrap.children && wrap.children.length >= 3) {
+      wrap.removeChild(wrap.firstChild);
+    }
+    var toast = document.createElement("div");
+    toast.className = "chat-toast";
+    var head = document.createElement("div");
+    head.className = "chat-toast-head";
+    var who = document.createElement("span");
+    var icon = senderIdx >= 0 ? PIECE_ICONS[senderIdx % PIECE_ICONS.length] + " " : "💬 ";
+    who.textContent = icon + (m.name || "メンバー");
+    var closeBtn = document.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.className = "chat-toast-close";
+    closeBtn.setAttribute("aria-label", "閉じる");
+    closeBtn.textContent = "×";
+    head.appendChild(who);
+    head.appendChild(closeBtn);
+    var body = document.createElement("div");
+    body.className = "chat-toast-body";
+    body.textContent = m.body || "";
+    toast.appendChild(head);
+    toast.appendChild(body);
+    wrap.appendChild(toast);
+
+    var removed = false;
+    function dismiss() {
+      if (removed) return;
+      removed = true;
+      toast.classList.add("leaving");
+      setTimeout(function () {
+        if (toast.parentNode) toast.parentNode.removeChild(toast);
+      }, 220);
+    }
+    closeBtn.addEventListener("click", dismiss);
+    setTimeout(dismiss, 5500);
+  }
+
+  function notifyIncomingChat(d) {
+    var msgs = (d && d.messages) || [];
+    var mine = myName();
+    var players = (d && d.players) || [];
+    if (!chatBaselineReady) {
+      msgs.forEach(function (m) { seenChatKeys[chatMsgKey(m)] = true; });
+      chatBaselineReady = true;
+      return;
+    }
+    msgs.forEach(function (m) {
+      var key = chatMsgKey(m);
+      if (seenChatKeys[key]) return;
+      seenChatKeys[key] = true;
+      if (mine && m.name === mine) return;
+      var senderIdx = players.findIndex(function (p) { return p && p.name === m.name; });
+      showChatToast(m, senderIdx);
+    });
+  }
+
   function renderChat() {
     var log = document.getElementById("chatLog");
     if (!log) return;
@@ -592,7 +667,7 @@
     chatLocal.forEach(function (c) {
       items.push({ name: c.name, body: c.body, at: c.at, mine: true, failed: c.failed, pending: !c.failed });
     });
-    items.slice(-30).forEach(function (m) {
+    items.slice(-100).forEach(function (m) {
       var row = document.createElement("div");
       row.className = "chat-row" + (m.mine ? " mine" : "");
       var head = document.createElement("span");
@@ -659,6 +734,8 @@
   var PIECE_ICONS = ["🐱", "🐶", "🐰", "🦊", "🐻", "🐼"];
 
   function renderPanel() {
+    var card = document.getElementById("roomCard");
+    if (card && pageMode()) card.hidden = !session;
     var panel = document.getElementById("roomPanel");
     if (!panel) return;
     if (!session) { panel.hidden = true; return; }
@@ -694,9 +771,14 @@
     }
     var turnEl = document.getElementById("roomTurnText");
     if (turnEl && room) {
+      var isMineNow = !room.game_over && room.turn_index === room.you_index;
+      if (turnEl.classList && turnEl.classList.toggle) {
+        turnEl.classList.toggle("turn-mine", isMineNow);
+        turnEl.classList.toggle("turn-other", !room.game_over && !isMineNow);
+      }
       if (room.game_over) {
         turnEl.textContent = "🏁 対戦は終了しました！";
-      } else if (room.turn_index === room.you_index) {
+      } else if (isMineNow) {
         turnEl.textContent = "🎲 あなたのターンです！";
       } else {
         var cur = room.players[room.turn_index];
@@ -789,7 +871,7 @@
     }
     if (chatSendBtn) chatSendBtn.addEventListener("click", doSendChat);
     if (chatInput) chatInput.addEventListener("keydown", function (e) {
-      if (e.key === "Enter") { e.preventDefault(); doSendChat(); }
+      if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); doSendChat(); }
     });
 
     // 招待URL（?room=CODE&key=TOKEN）を開いたら参加フローに入る
@@ -848,7 +930,18 @@
     var joinBtn = document.getElementById("roomJoinBtn");
     var savedUser = window.DokudamiSave && window.DokudamiSave.getUser();
 
-    var selMode = "life"; // 既定は人生ゲーム
+    var pageDefaultMode = (document.body && document.body.getAttribute("data-page-mode")) || "life";
+    var selMode = (pageDefaultMode === "job" || pageDefaultMode === "life") ? pageDefaultMode : "life";
+    if (nameInput && !nameInput.value && savedUser && savedUser.name) {
+      nameInput.value = savedUser.name;
+    }
+    function openInviteModal() {
+      var modal = document.getElementById("playModal");
+      if (modal) modal.hidden = false;
+      try {
+        document.dispatchEvent(new CustomEvent("dokudami:open-room-modal", { detail: { subtab: "join" } }));
+      } catch (e) {}
+    }
     // 設定トグル（.room-goal-btn / .room-end-btn）も .room-mode-btn を共用するため、
     // モード切替ボタンは data-mode を持つものだけに絞る
     var modeBtns = document.querySelectorAll(".room-mode-btn[data-mode]");
@@ -861,7 +954,7 @@
     }
     modeBtns.forEach(function (b) {
       b.addEventListener("click", function () {
-        selMode = b.getAttribute("data-mode") || "life";
+        selMode = b.getAttribute("data-mode") || pageDefaultMode;
         paintMode();
       });
     });
@@ -946,6 +1039,7 @@
     if (invRoom && invKey) {
       pendingInvite = { room_code: invRoom.toUpperCase(), invite_token: invKey };
       if (codeInput) codeInput.value = pendingInvite.room_code;
+      openInviteModal();
       // 参加済みの部屋なら、保存先キーからモードが分かるのでそのまま移動する
       var joinedMode = null;
       ["life", "job"].forEach(function (m) {

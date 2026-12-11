@@ -4,51 +4,186 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#f9edf3">
-  <title>人生ゲーム｜ドクダミすごろく</title>
+  <title>人生バグってます。</title>
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
 </head>
 <body class="game-page life-page">
-  <header class="game-header">
-    <a class="back-link" href="index.html">← タイトルへ</a>
-    <div><p class="eyebrow">LIFE & LUCK MODE</p><h1 class="logo-image-wrap"><img class="logo-image" src="life-logo.png" alt="人生ゲーム｜ドクダミすごろく"></h1></div>
-    <div class="player-count">🎀 のんびりプレイ</div>
+  <header class="game-header life-header">
+    <div class="header-left-cluster">
+      <a class="back-link door-link" href="index.html">
+        <i class="fa-solid fa-door-open" aria-hidden="true"></i>
+        <span>タイトルへ</span>
+      </a>
+      <div class="bug-header-logo">
+        <span class="bug-logo-badge"><span class="bug-crown-icon" aria-hidden="true">👑</span> 人生バグってます。<span class="bug-cat-peek" aria-hidden="true">🐱</span></span>
+        <span class="bug-logo-sub">〜 どんな人生も、たのしい！ 〜</span>
+      </div>
+    </div>
+
+    <nav class="life-top-nav" aria-label="ゲームメニュー">
+      <button class="top-nav-btn nav-card-btn" id="navMapBtn" type="button">
+        <span class="nav-btn-icon nav-icon-map" aria-hidden="true"><i class="fa-solid fa-map-location-dot"></i></span>
+        <span>マップ</span>
+      </button>
+      <button class="top-nav-btn nav-card-btn" id="openTownBtn" type="button">
+        <span class="nav-btn-icon nav-icon-col" aria-hidden="true"><i class="fa-solid fa-book-open"></i></span>
+        <span>コレクション</span>
+        <span class="tool-count" id="collectionCountBadge">0</span>
+      </button>
+      <button class="top-nav-btn nav-card-btn" id="navStatusBtn" type="button" aria-expanded="false" aria-controls="lifeControlPanel">
+        <span class="nav-btn-icon nav-icon-stat" aria-hidden="true"><i class="fa-solid fa-chart-simple"></i></span>
+        <span>ステータス</span>
+      </button>
+      <button class="top-nav-btn nav-card-btn" id="navSettingsBtn" type="button">
+        <span class="nav-btn-icon nav-icon-set" aria-hidden="true"><i class="fa-solid fa-gear"></i></span>
+        <span>設定</span>
+      </button>
+    </nav>
+
+    <div class="header-right-hud">
+      <div class="hud-stats-cluster" id="lifeStatsPanel" aria-label="ステータス">
+        <div class="hud-stat"><span class="hud-icon" aria-hidden="true">🪙</span><strong id="statG">1,000 G</strong></div>
+        <div class="hud-stat"><span class="hud-icon" aria-hidden="true">🩷</span><strong id="statHappy">50</strong></div>
+        <div class="hud-stat"><span class="hud-icon" aria-hidden="true">🍀</span><strong id="statLuck">10</strong></div>
+        <div class="hud-stat"><span class="hud-icon" aria-hidden="true">⭐</span><strong id="statSkill">10</strong></div>
+      </div>
+      <div class="hud-avatar-frame" aria-hidden="true">
+        <span class="hud-avatar-crown">👑</span>
+        <span class="hud-avatar-cat">🐱</span>
+      </div>
+    </div>
   </header>
-  <div class="mission-bar" id="lifeMissionBar" aria-live="polite"><span class="mission-bar-kicker">LIFE EVENT</span><strong id="lifeMissionBarTitle">新しい人生のスタート！</strong><span class="mission-bar-text" id="lifeMissionBarText">サイコロを振って、いろんなイベントに出会おう。</span></div>
-  <main class="game-layout">
-    <section class="board-panel">
-      <div class="board-heading"><div><p class="eyebrow">YOUR STORY</p><h2>気ままな人生ロード</h2></div><span class="board-stamp">✨ LIFE GAME</span></div>
-      <div class="board" id="lifeBoard" aria-label="人生ゲーム盤面"></div>
-      <div class="board-legend"><span>🌱 START</span><span>🎁 EVENT</span><span>🏁 GOAL</span></div>
-      <div class="board-garden" id="boardGarden" aria-hidden="true"></div>
+
+  <div class="mission-bar" id="lifeMissionBar" aria-live="polite">
+    <span class="mission-bar-kicker">EVENT</span>
+    <strong id="lifeMissionBarTitle">新しい人生のスタート！</strong>
+    <span class="mission-bar-text" id="lifeMissionBarText">サイコロを振って、いろんなイベントに出会おう。</span>
+  </div>
+
+  <main class="game-layout life-game-layout">
+    <section class="board-panel life-world-panel" id="lifeWorldPanel">
+      <div class="turn-spotlight-banner" id="turnSpotlightBanner" hidden aria-live="polite">
+        <span class="turn-spotlight-icon" id="turnSpotlightIcon" aria-hidden="true">🎲</span>
+        <div class="turn-spotlight-copy">
+          <strong id="turnSpotlightTitle">あなたのターン！</strong>
+          <span id="turnSpotlightSub">サイコロを振って進もう</span>
+        </div>
+        <span class="turn-spotlight-badge" id="turnSpotlightBadge">YOUR TURN</span>
+      </div>
+
+      <div class="life-map-viewport is-zoomed" id="lifeMapViewport">
+        <div class="turn-change-pop" id="turnChangePop" hidden aria-live="polite">
+          <span class="turn-change-icon" id="turnChangeIcon" aria-hidden="true">🎲</span>
+          <strong id="turnChangeLabel">あなたのターン！</strong>
+        </div>
+
+        <div class="life-map-stage" id="lifeMapStage">
+          <div class="life-scenery" id="lifeScenery" aria-hidden="true"></div>
+          <div class="board life-board" id="lifeBoard" aria-label="人生バグってます。盤面"></div>
+          <div class="building-fx-layer" id="lifeBuildFxLayer" aria-live="polite"></div>
+          <div class="board-garden" id="boardGarden" aria-hidden="true"></div>
+        </div>
+
+        <div class="space-detail-popover" id="spaceDetailPopover" hidden role="dialog" aria-label="マスの詳細">
+          <button class="space-detail-close" id="closeSpaceDetail" type="button" aria-label="閉じる">×</button>
+          <div class="space-detail-head">
+            <span class="space-detail-emoji" id="spaceDetailEmoji" aria-hidden="true">🌱</span>
+            <div>
+              <span class="space-detail-num" id="spaceDetailNum">マス 00</span>
+              <h3 id="spaceDetailTitle">START</h3>
+            </div>
+          </div>
+          <p class="space-detail-desc" id="spaceDetailDesc"></p>
+          <p class="space-detail-badge" id="spaceDetailBadge" hidden></p>
+        </div>
+      </div>
+
+      <div class="life-bottom-bar">
+        <div class="life-guide-bubble">
+          <span class="guide-avatar" aria-hidden="true"><span class="guide-crown">👑</span>🐱</span>
+          <p id="lifeGuideText">さあ、サイコロを振って新しい人生をはじめましょう♪</p>
+        </div>
+        <div class="life-bottom-actions">
+          <button class="primary-button life-quick-roll" id="lifeQuickRollBtn" type="button">
+            <i class="fa-solid fa-dice" aria-hidden="true"></i> サイコロを振る！
+          </button>
+          <button class="ghost-button life-zoom-btn" id="lifeCenterMeBtn" type="button">
+            <i class="fa-solid fa-crosshairs" aria-hidden="true"></i>
+            <span>現在地へ</span>
+          </button>
+          <button class="ghost-button life-zoom-btn" id="lifeMapZoomBtn" type="button" aria-pressed="true">
+            <i class="fa-solid fa-up-right-and-down-left-from-center" aria-hidden="true"></i>
+            <span>全体を見る</span>
+          </button>
+        </div>
+      </div>
     </section>
-    <aside class="control-panel">
-      <section class="dice-card">
-        <p class="eyebrow">ROLL & GO</p><h2>次は何が起きる？</h2>
-        <div class="dice-stage"><div class="dice-scene"><div class="dice3d" id="lifeDice" role="img" aria-label="サイコロ"></div></div></div>
-        <button class="primary-button" id="lifeRollButton">🎲 サイコロを振る</button>
-        <p class="small-note" id="lifeTurnStatus" aria-live="polite">人生は運しだい、のんびり行こう。</p>
-        <button class="ghost-button" id="lifeResetButton" type="button">↩ 最初からやり直す</button>
+
+    <aside class="control-panel life-control-panel" id="lifeControlPanel">
+      <section class="mini-status life-side-status-card" id="lifeSideStatusCard">
+        <div class="side-card-head">
+          <span class="side-card-title"><span aria-hidden="true">🐾</span> 現在のステータス</span>
+          <strong class="side-pos-pill" id="lifePositionText">START / 0</strong>
+        </div>
+        <div class="side-stats-list">
+          <div class="side-stat-row"><span><i aria-hidden="true">🪙</i> 所持金</span><strong id="sideStatG">1,000 G</strong></div>
+          <div class="side-stat-row"><span><i aria-hidden="true">🩷</i> 幸福度</span><strong id="sideStatHappy">50</strong></div>
+          <div class="side-stat-row"><span><i aria-hidden="true">🍀</i> 運</span><strong id="sideStatLuck">10</strong></div>
+          <div class="side-stat-row"><span><i aria-hidden="true">⭐</i> スキル</span><strong id="sideStatSkill">10</strong></div>
+        </div>
+        <span class="mini-progress"><i id="lifeProgressBar"></i></span>
+        <div class="current-space-chip" id="lifeCurrentSpaceChip">
+          <span class="current-space-icon" id="lifeCurrentIcon" aria-hidden="true">🌱</span>
+          <span class="current-space-name" id="lifeCurrentName">START</span>
+        </div>
       </section>
-      <section class="event-card" aria-live="polite">
-        <span class="event-kicker">LIFE EVENT</span><h2 id="lifeEventTitle">新しい人生のスタート！</h2>
-        <p id="lifeEventText">サイコロを振って、いろんなイベントに出会おう。</p>
+
+      <section class="event-card recent-events-card" aria-live="polite">
+        <div class="recent-head">
+          <span class="side-card-title"><span aria-hidden="true">✨</span> 最近の出来事</span>
+          <button class="text-link-btn" id="toggleRecentLogBtn" type="button" hidden>もっと見る &gt;</button>
+        </div>
+        <h2 class="sr-hidden-event" id="lifeEventTitle">新しい人生のスタート！</h2>
+        <p class="recent-lead-desc" id="lifeEventText">マスをタップすると詳しい内容が見られるよ。</p>
+        <ul class="recent-log-list" id="lifeRecentLog" aria-label="最近の出来事"></ul>
       </section>
-      <section class="mini-status"><span>現在地</span><strong id="lifePositionText">START / 0</strong><span class="mini-progress"><i id="lifeProgressBar"></i></span></section>
-      <section class="mini-status life-stats" id="lifeStatsPanel">
-        <span>💰 所持金</span><strong id="statG">1,000 G</strong>
-        <span>❤️ 幸福度</span><strong id="statHappy">50</strong>
-        <span>⭐ スキル</span><strong id="statSkill">10</strong>
-        <span>🍀 運</span><strong id="statLuck">10</strong>
+
+      <section class="save-card town-side-card" id="lifeCollectionPanel">
+        <div class="town-side-head">
+          <span class="side-card-title"><span aria-hidden="true">📖</span> コレクション</span>
+          <strong class="town-asset-value" id="lifeAssetText">総資産 1,000 G</strong>
+        </div>
+        <div class="collection-mini-grid">
+          <div class="col-mini-tile"><span aria-hidden="true">🏛️</span><small>建物</small><strong id="colBuildingCount">0/5</strong></div>
+          <div class="col-mini-tile"><span aria-hidden="true">💎</span><small>お宝</small><strong id="colTreasureCount">0/8</strong></div>
+          <div class="col-mini-tile"><span aria-hidden="true">👑</span><small>合計</small><strong id="colTotalCount">0個</strong></div>
+          <div class="col-mini-tile"><span aria-hidden="true">✨</span><small>進行</small><strong id="colProgressPct">0%</strong></div>
+        </div>
+        <div class="collection-mini-summary" id="collectionSummary">まだお宝や建物はないよ。貯まったお金で建ててみよう！</div>
+        <button class="ghost-button town-open-side-btn" id="openTownSideBtn" type="button">
+          <i class="fa-solid fa-hammer" aria-hidden="true"></i> 建物を建てる・図鑑を見る
+        </button>
       </section>
-      <section class="mini-status" id="lifeSizePanel">
-        <span>盤面の長さ</span>
-        <span class="life-size-toggle">
-          <button class="room-mode-btn life life-size-btn selected" type="button" data-size="40" aria-pressed="true">40マス</button>
-          <button class="room-mode-btn life life-size-btn" type="button" data-size="60" aria-pressed="false">60マス</button>
-        </span>
+
+      <section class="save-card next-goal-card" id="lifeNextGoalCard">
+        <div class="side-card-head">
+          <span class="side-card-title"><span aria-hidden="true">🌟</span> 次の目標</span>
+        </div>
+        <p class="next-goal-text" id="lifeNextGoalText">まずは「のんびり森の生活」を目指そう！</p>
       </section>
-      <section class="save-card room-card" id="roomCard">
+
+      <details class="side-accordion" id="lifeDiceAccordion">
+        <summary><i class="fa-solid fa-dice" aria-hidden="true"></i> 3Dサイコロ・やり直し</summary>
+        <section class="dice-card side-dice-inner">
+          <div class="dice-stage"><div class="dice-scene"><div class="dice3d" id="lifeDice" role="img" aria-label="サイコロ"></div></div></div>
+          <button class="primary-button" id="lifeRollButton">🎲 サイコロを振る</button>
+          <p class="small-note" id="lifeTurnStatus" aria-live="polite">人生は運しだい、のんびり行こう。</p>
+          <button class="ghost-button" id="lifeResetButton" type="button">↩ 最初からやり直す</button>
+        </section>
+      </details>
+
+      <section class="save-card room-card" id="roomCard" hidden>
         <p class="eyebrow"><i class="fa-solid fa-users" aria-hidden="true"></i> ROOM PLAY</p>
         <h2>部屋で一緒に遊ぶ</h2>
         <div id="roomPanel" hidden>
@@ -63,8 +198,8 @@
           <div class="chat-box">
             <p class="eyebrow"><i class="fa-solid fa-comments" aria-hidden="true"></i> ROOM CHAT</p>
             <div class="chat-log" id="chatLog" aria-live="polite"></div>
-            <div class="save-row">
-              <input id="chatInput" type="text" placeholder="メッセージ（最大300文字）" maxlength="300" autocomplete="off">
+            <div class="save-row chat-compose-row">
+              <textarea id="chatInput" rows="2" placeholder="メッセージ（Enterで改行／Ctrl+Enter・ボタンで送信）" maxlength="300"></textarea>
               <button class="primary-button" id="chatSendBtn" type="button"><i class="fa-solid fa-paper-plane" aria-hidden="true"></i> 送信</button>
             </div>
           </div>
@@ -73,10 +208,36 @@
       </section>
     </aside>
   </main>
+
+  <div class="modal-backdrop" id="lifeSettingsModal" hidden>
+    <section class="roulette-modal play-modal" role="dialog" aria-modal="true" aria-labelledby="lifeSettingsTitle">
+      <button class="modal-close" id="closeLifeSettings" type="button" aria-label="閉じる">×</button>
+      <p class="eyebrow">GAME SETTINGS</p>
+      <h2 id="lifeSettingsTitle">ルール・盤面設定</h2>
+      <div class="room-setting" id="lifeSizePanel">
+        <span class="room-setting-label">盤面の長さ（切り替えると最初から）</span>
+        <div class="room-mode-toggle life-size-toggle" role="group" aria-label="盤面の長さを選ぶ">
+          <button class="room-mode-btn life-size-btn selected" type="button" data-size="40" aria-pressed="true">40マス</button>
+          <button class="room-mode-btn life-size-btn" type="button" data-size="60" aria-pressed="false">60マス</button>
+        </div>
+      </div>
+      <div class="room-setting" id="soloRulePanel">
+        <span class="room-setting-label">ゴールのルール</span>
+        <div class="room-mode-toggle" role="group" aria-label="ゴールのルールを選ぶ">
+          <button class="room-mode-btn solo-goal-btn selected" type="button" data-solo-goal="exact" aria-pressed="true">ぴったり止まる</button>
+          <button class="room-mode-btn solo-goal-btn" type="button" data-solo-goal="easy" aria-pressed="false">行き過ぎてもOK</button>
+        </div>
+      </div>
+      <p class="small-note" id="lifeSettingsRoomNote" hidden>部屋モード中は、部屋を作ったときに決めたルールで遊べるよ。</p>
+      <button class="ghost-button" id="settingsResetBtn" type="button">↩ 最初からやり直す</button>
+    </section>
+  </div>
+
   <div class="modal-backdrop" id="lifeMissionModal" hidden>
     <section class="roulette-modal mission-modal" role="dialog" aria-modal="true" aria-labelledby="lifeMissionTitle">
       <p class="eyebrow">LIFE EVENT</p>
-      <div class="mission-flower" aria-hidden="true"><svg class="dokudami-svg" viewBox="0 0 100 130"><path d="M50 128 C47 102 53 80 50 54" stroke="#3e7d3a" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M51 106 C39 90 22 94 24 109 C26 122 43 127 51 118 C59 127 76 122 78 109 C80 94 63 90 51 106 Z" fill="#57a047"/><ellipse cx="50" cy="42" rx="13" ry="6" fill="#ffffff" stroke="#cfd8c8"/><ellipse cx="33" cy="47" rx="13" ry="6" transform="rotate(-28 33 47)" fill="#ffffff" stroke="#cfd8c8"/><ellipse cx="67" cy="47" rx="13" ry="6" transform="rotate(28 67 47)" fill="#ffffff" stroke="#cfd8c8"/><ellipse cx="50" cy="55" rx="16" ry="7" fill="#ffffff" stroke="#cfd8c8"/><rect x="45" y="8" width="10" height="34" rx="5" fill="#ecc94b"/><circle cx="50" cy="16" r="1.6" fill="#c9a227"/><circle cx="48" cy="24" r="1.6" fill="#c9a227"/><circle cx="52" cy="31" r="1.6" fill="#c9a227"/></svg></div>
+      <p class="mission-roll-summary" id="lifeMissionRollSummary" hidden></p>
+      <div class="event-fx-stage" id="lifeEventAnim" aria-hidden="true"></div>
       <h2 id="lifeMissionTitle">イベント</h2>
       <p id="lifeMissionText"></p>
       <div class="dice-stage modal-dice-stage" id="lifeModalDiceStage" hidden><div class="dice-scene"><div class="dice3d" id="lifeModalDice"></div></div></div>
@@ -84,6 +245,29 @@
       <button class="primary-button" id="closeLifeMission" type="button">すすむ</button>
     </section>
   </div>
+
+  <div class="modal-backdrop" id="townModal" hidden>
+    <section class="roulette-modal town-modal" role="dialog" aria-modal="true" aria-labelledby="townModalTitle">
+      <button class="modal-close" id="closeTownModal" type="button" aria-label="閉じる">×</button>
+      <p class="eyebrow">MY TOWN &amp; COLLECTION</p>
+      <h2 id="townModalTitle">建物とお宝コレクション</h2>
+      <div class="town-balance-bar">
+        <span>使える所持金：<strong id="townModalG">1,000 G</strong></span>
+        <span>総資産：<strong id="townModalAsset">1,000 G</strong></span>
+      </div>
+      <div class="play-tab-bar" role="tablist" aria-label="建築またはお宝">
+        <button class="play-tab-btn town-tab-btn selected" type="button" data-town-tab="build" aria-selected="true">
+          <i class="fa-solid fa-house-chimney" aria-hidden="true"></i> 建物を建てる
+        </button>
+        <button class="play-tab-btn town-tab-btn" type="button" data-town-tab="treasure" aria-selected="false">
+          <i class="fa-solid fa-gem" aria-hidden="true"></i> お宝ショップ・図鑑
+        </button>
+      </div>
+      <div id="townBuildPanel" class="town-list"></div>
+      <div id="townTreasurePanel" class="town-list" hidden></div>
+    </section>
+  </div>
+
   <div class="modal-backdrop" id="resultModal" hidden>
     <section class="roulette-modal result-modal" role="dialog" aria-modal="true" aria-labelledby="resultTitle">
       <div class="confetti-layer" id="confettiLayer" aria-hidden="true"></div>
@@ -93,6 +277,7 @@
       <button class="primary-button" id="closeResult" type="button">閉じる</button>
     </section>
   </div>
+
   <button class="dice-fab" id="diceFab" type="button" aria-label="サイコロを開く">🎲</button>
   <div class="modal-backdrop" id="diceModal" hidden>
     <section class="roulette-modal dice-modal" role="dialog" aria-modal="true" aria-labelledby="diceModalTitle">
@@ -100,9 +285,23 @@
       <p class="eyebrow">DICE</p>
       <h2 id="diceModalTitle">サイコロ</h2>
       <div class="dice-stage big"><div class="dice-scene big"><div class="dice3d" id="modalDice"></div></div></div>
+      <p class="dice-roll-result" id="modalDiceResult" aria-live="polite" hidden></p>
       <button class="primary-button" id="modalRollButton" type="button">サイコロを振る</button>
     </section>
   </div>
+
+  <div class="modal-backdrop" id="resetConfirmModal" hidden>
+    <section class="roulette-modal reset-confirm-modal" role="dialog" aria-modal="true" aria-labelledby="resetConfirmTitle">
+      <p class="eyebrow">CONFIRM RESET</p>
+      <h2 id="resetConfirmTitle">最初からやり直しますか？</h2>
+      <p>現在の位置・ステータス・集めたお宝や建物がリセットされ、STARTからやり直します。</p>
+      <div class="reset-confirm-actions">
+        <button class="primary-button" id="confirmResetBtn" type="button">やり直す</button>
+        <button class="ghost-button" id="cancelResetBtn" type="button">キャンセル</button>
+      </div>
+    </section>
+  </div>
+
   <script src="save.js"></script>
   <script src="app.js"></script>
 </body>

@@ -4,15 +4,40 @@
   const dokudamiSvg = () => `<svg class="dokudami-svg" viewBox="0 0 100 130" aria-hidden="true"><path d="M50 128 C47 102 53 80 50 54" stroke="#3e7d3a" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M51 106 C39 90 22 94 24 109 C26 122 43 127 51 118 C59 127 76 122 78 109 C80 94 63 90 51 106 Z" fill="#57a047"/><ellipse cx="50" cy="42" rx="13" ry="6" fill="#ffffff" stroke="#cfd8c8"/><ellipse cx="33" cy="47" rx="13" ry="6" transform="rotate(-28 33 47)" fill="#ffffff" stroke="#cfd8c8"/><ellipse cx="67" cy="47" rx="13" ry="6" transform="rotate(28 67 47)" fill="#ffffff" stroke="#cfd8c8"/><ellipse cx="50" cy="55" rx="16" ry="7" fill="#ffffff" stroke="#cfd8c8"/><rect x="45" y="8" width="10" height="34" rx="5" fill="#ecc94b"/><circle cx="50" cy="16" r="1.6" fill="#c9a227"/><circle cx="48" cy="24" r="1.6" fill="#c9a227"/><circle cx="52" cy="31" r="1.6" fill="#c9a227"/></svg>`;
   const garden = $("garden");
   if (garden) {
-    for (let i=0;i<26;i++) {
-      const el=document.createElement("div");
-      el.className="garden-leaf";
-      el.innerHTML=dokudamiSvg();
-      el.style.left=(Math.random()*100)+"%";
-      el.style.top=(Math.random()*100)+"%";
-      el.style.animationDelay=(-Math.random()*5)+"s";
-      el.style.transform="scale("+(0.45+Math.random()*0.85)+")";
-      garden.appendChild(el);
+    const isBugTitle = document.body && document.body.classList && document.body.classList.contains("life-home-page");
+    if (isBugTitle) {
+      const bugTokens = [
+        { txt: "👾", cls: "bug-tok-icon" },
+        { txt: "⚠️", cls: "bug-tok-warn" },
+        { txt: "BUG!", cls: "bug-tok-chip" },
+        { txt: "404", cls: "bug-tok-chip" },
+        { txt: "🩷", cls: "bug-tok-icon" },
+        { txt: "🪙", cls: "bug-tok-icon" },
+        { txt: "🐱", cls: "bug-tok-icon" },
+        { txt: "✨", cls: "bug-tok-icon" }
+      ];
+      for (let i = 0; i < 24; i++) {
+        const tok = bugTokens[i % bugTokens.length];
+        const el = document.createElement("div");
+        el.className = "garden-leaf bug-float " + tok.cls;
+        el.textContent = tok.txt;
+        el.style.left = (Math.random() * 96) + "%";
+        el.style.top = (Math.random() * 94) + "%";
+        el.style.animationDelay = (-Math.random() * 5) + "s";
+        el.style.transform = "scale(" + (0.75 + Math.random() * 0.55) + ")";
+        garden.appendChild(el);
+      }
+    } else {
+      for (let i=0;i<26;i++) {
+        const el=document.createElement("div");
+        el.className="garden-leaf";
+        el.innerHTML=dokudamiSvg();
+        el.style.left=(Math.random()*100)+"%";
+        el.style.top=(Math.random()*100)+"%";
+        el.style.animationDelay=(-Math.random()*5)+"s";
+        el.style.transform="scale("+(0.45+Math.random()*0.85)+")";
+        garden.appendChild(el);
+      }
     }
   }
 
@@ -29,24 +54,57 @@
     });
     el.style.transform=diceTransforms[0];
   }
-  function tumbleDice(el, finalN, done) {
-    if(!el){done(finalN);return;}
+  function tumbleDice(el, finalN, done, onLanded, holdTicks = 0) {
+    if(!el){if(onLanded)onLanded(finalN);done(finalN);return;}
     el.classList.add("tumbling");
     let ticks=0;
+    let landed=false;
     const timer=setInterval(()=>{
-      el.style.transform=diceTransforms[Math.floor(Math.random()*6)];
-      ticks++;
-      if(ticks>=9){clearInterval(timer);el.classList.remove("tumbling");el.style.transform=diceTransforms[finalN-1];done(finalN);}
+      if(!landed){
+        el.style.transform=diceTransforms[Math.floor(Math.random()*6)];
+        ticks++;
+        if(ticks>=9){
+          landed=true;
+          ticks=0;
+          el.classList.remove("tumbling");
+          el.style.transform=diceTransforms[finalN-1];
+          if(onLanded)onLanded(finalN);
+          if(holdTicks<=0){clearInterval(timer);done(finalN);}
+        }
+      }else{
+        ticks++;
+        if(ticks>=holdTicks){clearInterval(timer);done(finalN);}
+      }
     },70);
   }
+  function currentPlayMode() {
+    if ($("jobBoard")) return "job";
+    if ($("lifeBoard")) return "life";
+    const m = document.body && document.body.getAttribute ? document.body.getAttribute("data-page-mode") : null;
+    return (m === "job" || m === "life") ? m : "life";
+  }
+  function soloGoalRule(modeOpt) {
+    const m = modeOpt || currentPlayMode();
+    try { return localStorage.getItem("dokudamiGoalRule:" + m) === "easy" ? "easy" : "exact"; }
+    catch (e) { return "exact"; }
+  }
+  function setSoloGoalRule(rule, modeOpt) {
+    const m = modeOpt || currentPlayMode();
+    const val = rule === "easy" ? "easy" : "exact";
+    try { localStorage.setItem("dokudamiGoalRule:" + m, val); } catch (e) {}
+    return val;
+  }
   function bounceBack(pos, last) { return pos>last ? last-(pos-last) : pos; }
-  // 部屋の設定（goal_rule）に従う着地計算。部屋でないソロプレイは従来どおり
-  // 「ぴったり止まらないと行き過ぎた分戻る」。
-  // "easy" の部屋では行き過ぎてもゴールに止まる。
+  // ゴール着地計算。部屋モードでは部屋設定（goal_rule）に従い、
+  // ソロプレイでは保存された soloGoalRule（既定は "exact"）に従う。
   function landedPosition(raw, last) {
     if (raw <= last) return raw;
     const v = (window.DokudamiRoom && window.DokudamiRoom.getView) ? window.DokudamiRoom.getView() : null;
-    if (v && v.active && v.settings && v.settings.goal_rule === "easy") return last;
+    if (v && v.active) {
+      if (v.settings && v.settings.goal_rule === "easy") return last;
+      return bounceBack(raw, last);
+    }
+    if (soloGoalRule() === "easy") return last;
     return bounceBack(raw, last);
   }
   function sproutDokudami() {
@@ -97,7 +155,12 @@
       d+=` Q ${pts[i][0].toFixed(1)} ${pts[i][1].toFixed(1)} ${mx.toFixed(1)} ${my.toFixed(1)}`;
     }
     d+=` L ${pts[pts.length-1][0].toFixed(1)} ${pts[pts.length-1][1].toFixed(1)}`;
-    svg.innerHTML=`<path d="${d}" fill="none" stroke="#5f8a52" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" opacity="0.35"/><path d="${d}" fill="none" stroke="#fffdf7" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" opacity="0.55" stroke-dasharray="0.1 17"/>`;
+    if (board.id === "lifeBoard" && board.classList.contains("wave")) {
+      const sw = Math.max(20, Math.min(38, board.clientWidth * 0.038));
+      svg.innerHTML=`<defs><linearGradient id="lifeRoadGrad" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#ffd4e5"/><stop offset="25%" stop-color="#ffeec2"/><stop offset="50%" stop-color="#d4f3dd"/><stop offset="75%" stop-color="#d4ecff"/><stop offset="100%" stop-color="#eadbff"/></linearGradient></defs><path d="${d}" fill="none" stroke="#c08ca8" stroke-width="${(sw+12).toFixed(1)}" stroke-linecap="round" stroke-linejoin="round" opacity="0.24"/><path d="${d}" fill="none" stroke="#ffffff" stroke-width="${(sw+6).toFixed(1)}" stroke-linecap="round" stroke-linejoin="round" opacity="0.96"/><path d="${d}" fill="none" stroke="url(#lifeRoadGrad)" stroke-width="${sw.toFixed(1)}" stroke-linecap="round" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="#ffffff" stroke-width="${Math.max(2.4, sw*0.12).toFixed(1)}" stroke-linecap="round" stroke-linejoin="round" opacity="0.92" stroke-dasharray="3 12"/>`;
+    } else {
+      svg.innerHTML=`<path d="${d}" fill="none" stroke="#5f8a52" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" opacity="0.35"/><path d="${d}" fill="none" stroke="#fffdf7" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" opacity="0.55" stroke-dasharray="0.1 17"/>`;
+    }
   }
 
   const jobSpaces = [
@@ -161,85 +224,117 @@
   ];
   const jobPath = [[1,1],[1,2],[1,3],[1,4],[2,4],[3,4],[3,3],[3,2],[3,1],[4,1],[5,1],[5,2],[5,3],[5,4],[6,4],[7,4],[7,3],[7,2],[7,1],[8,1],[8,2],[8,3],[8,4]];
   const lifePath = [[1,1],[1,2],[1,3],[1,4],[1,5],[2,5],[2,4],[2,3],[2,2],[2,1]];
+
+  // ==== マイタウン建築＆お宝コレクション ====
+  const LIFE_BUILDINGS = [
+    { id: "cottage", name: "こもれびコテージ", icon: "🏡", cost: 600, value: 950, fx: { happy: 10 }, desc: "木のぬくもりあふれる小さなおうち。マップ左下に建つよ" },
+    { id: "cafe", name: "森のほっとカフェ", icon: "☕", cost: 900, value: 1450, fx: { happy: 12, skill: 6 }, desc: "カフェマスで追加ボーナス！マップ右に可愛いカフェが建つよ" },
+    { id: "atelier", name: "きらめきアトリエ", icon: "🎨", cost: 1200, value: 1950, fx: { skill: 15, happy: 10 }, desc: "創作・副業マスで追加収入！マップ左上にアトリエが建つよ" },
+    { id: "catland", name: "ねこねこランド", icon: "🐾", cost: 1800, value: 2900, fx: { happy: 25, luck: 12 }, desc: "白猫たちが集まる幸せの広場！マップ中央の島がにぎやかに" },
+    { id: "castle", name: "ドリーミーキャッスル", icon: "🏰", cost: 2500, value: 4200, fx: { happy: 18, skill: 15, luck: 15 }, desc: "みんなの憧れのお城！マップ頂上に豪華なお城が完成するよ" }
+  ];
+  const LIFE_TREASURES = [
+    { id: "clover_charm", name: "虹色四つ葉のしおり", icon: "🍀", cost: 400, value: 650, fx: { luck: 10 }, desc: "幸運を呼ぶ押し花のしおり" },
+    { id: "cat_bell", name: "招き白猫のすず", icon: "🔔", cost: 550, value: 900, fx: { happy: 10, luck: 5 }, desc: "チリンと鳴るたび嬉しい出会いがあるかも" },
+    { id: "dokudami_tea", name: "伝説のドクダミ茶器", icon: "🍵", cost: 700, value: 1150, fx: { happy: 8, skill: 8 }, desc: "意外とクセになるまろやかな香りの茶器" },
+    { id: "star_orb", name: "星詠みのオーブ", icon: "🔮", cost: 800, value: 1300, fx: { skill: 12, luck: 8 }, desc: "夜空の星を閉じ込めた不思議なガラス玉" },
+    { id: "whale_shell", name: "クジラの歌う貝殻", icon: "🐚", cost: 950, value: 1550, fx: { happy: 15, luck: 10 }, desc: "耳を当てると優しい波の音が聞こえるよ" },
+    { id: "dream_key", name: "お城のひみつの鍵", icon: "🗝️", cost: 1100, value: 1850, fx: { luck: 18 }, desc: "夢の扉を開くキラキラの鍵" },
+    { id: "crown", name: "黄金のミニ王冠", icon: "👑", cost: 1500, value: 2500, fx: { happy: 15, skill: 10, luck: 10 }, desc: "きらめく小さな王冠" },
+    { id: "rainbow_gem", name: "虹色クリスタル", icon: "💎", cost: 2000, value: 3300, fx: { happy: 15, skill: 15, luck: 15 }, desc: "七色に輝く奇跡のクリスタル" }
+  ];
+  const LIFE_BUILDING_MAP = Object.fromEntries(LIFE_BUILDINGS.map((b) => [b.id, b]));
+  const LIFE_TREASURE_MAP = Object.fromEntries(LIFE_TREASURES.map((t) => [t.id, t]));
+
   // ==== 人生版 v2 の盤面データ（40マス／60マス） ====
   // マス定義はデータ駆動：fx={g,happy,skill,luck,gSet} のステータス増減、
   // move=前後移動（着地先の効果は連鎖しない）、rest=1回休み、again=もう1回振る、
   // choice=[{label,fx,result}] の2択、dice={threshold,winFx,loseFx,winText,loseText}
   // のサイコロ条件イベント（追加のサイコロは手数 rolls に数えない）。
+  // treasure=お宝ID付与、synergy={building,fx,note} 建物シナジー、theme=パステル色、badge=タイル表示。
   const LIFE_STATS0 = { g: 1000, happy: 50, skill: 10, luck: 10 };
   const LIFE_BASE = [
-    { name: "START", icon: "🌱", text: "人生スタート" },
-    { name: "実家に帰る", icon: "🏠", text: "実家に帰ってのんびり休んだ", fx: { happy: 5 } },
-    { name: "森でのんびり", icon: "🌳", text: "森の中で深呼吸。心がほどけた", fx: { happy: 10 } },
-    { name: "ゲーム三昧", icon: "🎮", text: "ゲームに没頭して腕が上がった（課金もした）", fx: { skill: 5, g: -100 } },
-    { name: "研究する", icon: "🧪", text: "ひらめきが降りてきた！", fx: { skill: 10 } },
-    { name: "お宝発見！", icon: "💰", text: "庭を掘ったらお宝が出てきた！", fx: { g: 1000 } },
-    { name: "推し活で幸せ", icon: "💖", text: "推しの笑顔で元気いっぱい", fx: { happy: 15, g: -300 } },
-    { name: "創作活動でバズる！", icon: "🎨", text: "作品がバズって収入と評判がアップ", fx: { g: 500, skill: 5 } },
-    { name: "カフェでまったり", icon: "☕", text: "カフェでゆったり過ごした", fx: { happy: 5 } },
-    { name: "運試し！", icon: "🎲", text: "運試しのマスだ", again: true },
+    { name: "START", icon: "🌱", text: "人生スタート", theme: "pink", badge: "出発！", anim: "heart" },
+    { name: "実家に帰る", icon: "🏠", text: "実家に帰ってのんびり。おこづかいももらっちゃった", fx: { happy: 5, g: 300 }, theme: "mint", badge: "❤️+5 / +300G", anim: "heart" },
+    { name: "森でのんびり", icon: "🌳", text: "森の中で深呼吸。心がほどけて元気が出た", fx: { happy: 10 }, theme: "mint", badge: "❤️+10", anim: "heart" },
+    { name: "ゲーム三昧", icon: "🎮", text: "新作ゲームに夢中！どう遊ぶ？", choice: [
+      { label: "課金してガチ攻略（-200G / ⭐+10）", fx: { g: -200, skill: 10, happy: 5 }, result: "ランキング上位に入った！腕がぐんと上がった" },
+      { label: "まったり無課金プレイ（⭐+5）", fx: { skill: 5, happy: 5 }, result: "のんびり楽しんでリフレッシュ！" }
+    ], theme: "lavender", badge: "2択", anim: "skill" },
+    { name: "研究する", icon: "🧪", text: "ひらめきが降りてきた！新しい発見をしたよ", fx: { skill: 10 }, theme: "sky", badge: "⭐+10", anim: "skill" },
+    { name: "お宝発見！", icon: "💰", text: "庭を掘ったらキラキラのお宝が出てきた！", fx: { g: 1000 }, theme: "sunny", badge: "+1,000G", anim: "coin" },
+    { name: "推し活で幸せ", icon: "💖", text: "推しの笑顔で元気いっぱい！グッズも買っちゃった", fx: { happy: 15, g: -300 }, theme: "pink", badge: "❤️+15", anim: "heart" },
+    { name: "創作活動でバズる！", icon: "🎨", text: "作品がバズって収入と評判がアップ", fx: { g: 500, skill: 5 }, synergy: { building: "atelier", fx: { g: 500 }, note: "アトリエ効果でさらに +500G！" }, theme: "mint", badge: "+500G / ⭐+5", anim: "skill" },
+    { name: "カフェでまったり", icon: "☕", text: "焼きたてスコーンと紅茶でゆったり過ごした", fx: { happy: 8 }, synergy: { building: "cafe", fx: { g: 400, happy: 7 }, note: "カフェ経営ボーナス +400G＆❤️+7！" }, theme: "sunny", badge: "❤️+8", anim: "heart" },
+    { name: "運試し！", icon: "🎲", text: "きらめく星の運試しマスだ！", again: true, theme: "pink", badge: "もう1回！", anim: "dice" },
     { name: "猫に全財産を貢ぐ…？", icon: "🐱", text: "猫がじっとこちらを見ている。全財産を貢ぐ…？", choice: [
       { label: "貢ぐ", fx: { gSet: 0, happy: 30 }, result: "猫は満足そうに去っていった。心は満たされた" },
       { label: "やめておく", fx: {}, result: "猫は不満そうに去っていった" }
-    ] },
-    { name: "魔法の森でアイテムゲット", icon: "🪄", text: "魔法の森で不思議なアイテムを拾った", fx: { luck: 10 } },
-    { name: "突然のトラブル…", icon: "⚠️", text: "思わぬ出費がかさんだ", fx: { g: -400 } },
-    { name: "ゲームで生きていく", icon: "🕹️", text: "ゲームの腕だけで生活できるようになった", fx: { skill: 10, happy: 5 } },
-    { name: "世界一周の旅に出る", icon: "✈️", text: "世界を回って見聞が広がった", fx: { g: -800, happy: 20 } },
-    { name: "宇宙人にスカウトされる！", icon: "👽", text: "宇宙船に乗せてもらって一気にワープ！", move: 3 },
-    { name: "運命の人と出会う…♡", icon: "💘", text: "忘れられない出会いがあった", fx: { happy: 20 } },
-    { name: "大金持ちになるチャンス！", icon: "🎰", text: "一攫千金ルーレット！ サイコロで4以上なら大成功", dice: { threshold: 4, winFx: { g: 2000 }, loseFx: { g: -500 }, winText: "大成功！ お金がざっくざく", loseText: "失敗…手数料を取られた" } },
-    { name: "謎の遺跡でお宝発見", icon: "🏺", text: "遺跡の奥で古代のお宝を見つけた", fx: { g: 800 } },
-    { name: "心のメンテナンス", icon: "🛀", text: "ゆっくりお風呂に入って回復した", fx: { happy: 10 } },
-    { name: "ドクダミの呪い…", icon: "🌿", text: "ドクダミの香りに包まれて道に迷った", move: -3 },
+    ], theme: "pink", badge: "運命の2択", anim: "choice" },
+    { name: "魔法の森でアイテムゲット", icon: "🪄", text: "魔法の森で不思議なアイテムを拾った", fx: { luck: 10 }, theme: "sky", badge: "🍀+10", anim: "luck" },
+    { name: "突然のトラブル…", icon: "⚠️", text: "お気に入りの傘が風に飛ばされた！どうする？", choice: [
+      { label: "新しい可愛い傘を買う（-400G / ❤️+5）", fx: { g: -400, happy: 5 }, result: "お気に入りの傘が見つかって逆にハッピー！" },
+      { label: "レインコートで乗り切る（-150G）", fx: { g: -150 }, result: "出費を最小限におさえた！" }
+    ], theme: "lavender", badge: "2択ハプニング", anim: "spend" },
+    { name: "ゲームで生きていく", icon: "🕹️", text: "ゲームの腕が認められて配信が大人気に！", fx: { skill: 10, happy: 5, g: 400 }, theme: "sky", badge: "⭐+10 / +400G", anim: "skill" },
+    { name: "世界一周の旅に出る", icon: "✈️", text: "世界を回って見聞と感動が広がった", fx: { g: -800, happy: 20 }, theme: "pink", badge: "❤️+20", anim: "heart" },
+    { name: "宇宙人にスカウトされる！", icon: "👽", text: "UFOに乗せてもらって一気にワープ！", move: 3, theme: "sky", badge: "3マス進む！", anim: "warp" },
+    { name: "運命の出会い…♡", icon: "💘", text: "忘れられない素敵な出会いと小さなお守りをもらった", fx: { happy: 20 }, treasure: "cat_bell", theme: "pink", badge: "お宝＆❤️+20", anim: "treasure" },
+    { name: "大金持ちになるチャンス！", icon: "🎰", text: "一攫千金ルーレット！ サイコロで4以上なら大成功", dice: { threshold: 4, winFx: { g: 2000 }, loseFx: { g: -500 }, winText: "大成功！ お金がざっくざく", loseText: "失敗…手数料を取られた" }, theme: "sunny", badge: "4以上で+2,000G", anim: "dice" },
+    { name: "謎の遺跡でお宝発見", icon: "🏺", text: "遺跡の奥で古代の財宝を見つけた", fx: { g: 800 }, theme: "sunny", badge: "+800G", anim: "coin" },
+    { name: "心のメンテナンス", icon: "🛀", text: "ゆっくりお風呂に入ってリフレッシュ。いい香りの茶器もゲット", fx: { happy: 10 }, treasure: "dokudami_tea", theme: "mint", badge: "お宝＆❤️+10", anim: "treasure" },
+    { name: "ドクダミの呪い…", icon: "🌿", text: "ドクダミの強烈な香りに包まれて道に迷った！", move: -3, theme: "lavender", badge: "3マス戻る", anim: "curse" },
     { name: "未来を占う", icon: "🔮", text: "占い師が未来をのぞいている。予言を信じる？", choice: [
       { label: "いい予言を信じる", fx: { luck: 15 }, result: "「大吉」の言葉で運が開けた気がする" },
       { label: "信じない", fx: { skill: 5 }, result: "自分の力で切り開くことにした" }
-    ] },
-    { name: "一生のんびりスローライフ", icon: "🦥", text: "何もしない贅沢を満喫（腕は少しなまった）", fx: { happy: 10, skill: -5 } },
-    { name: "幽霊屋敷で肝試し…！", icon: "👻", text: "怖かったけど、度胸と笑い話が手に入った", fx: { luck: -10, happy: 10 } },
-    { name: "マイホームを買う！", icon: "🏡", text: "ついに自分の家を手に入れた", fx: { g: -1500, happy: 15 } },
-    { name: "海外旅行へ！", icon: "🧳", text: "海外の空気でリフレッシュ", fx: { g: -600, happy: 15 } },
-    { name: "推しに認知される", icon: "🌟", text: "推しに名前を覚えてもらえた！", fx: { happy: 25, g: -200 } },
-    { name: "資格を取る", icon: "📜", text: "勉強の成果で資格ゲット", fx: { skill: 15, g: -300 } },
-    { name: "宝くじが当たる！", icon: "🎫", text: "宝くじが当たった！（運は少し使い果たした）", fx: { g: 1500, luck: -5 } },
-    { name: "ドクダミ畑に迷い込む", icon: "🌿", text: "ドクダミ畑で一休み", rest: true },
-    { name: "転職する", icon: "💼", text: "転職のチャンス。どちらの会社に行く？", choice: [
-      { label: "ベンチャー企業", fx: { g: 1000, happy: -10 }, result: "忙しいけど収入アップ！" },
-      { label: "のんびり企業", fx: { happy: 10, g: 300 }, result: "穏やかな毎日が始まった" }
-    ] },
-    { name: "猫カフェで癒やされる", icon: "🐈", text: "猫たちに囲まれて至福の時間", fx: { happy: 10, g: -200 } },
-    { name: "副業が当たる", icon: "💻", text: "副業の仕事がうまく回り始めた", fx: { g: 700, skill: 5 } },
-    { name: "台風で足止め", icon: "🌀", text: "台風で外に出られない", rest: true },
-    { name: "恩師と再会", icon: "🎓", text: "恩師の言葉で背中を押された", fx: { skill: 10, happy: 5 } },
-    { name: "小さな親切が返ってくる", icon: "🍀", text: "昔の親切が巡り巡って返ってきた", fx: { luck: 10, happy: 5 } },
-    { name: "衝動買い！", icon: "🛍️", text: "一目惚れして買ってしまった", fx: { g: -500, happy: 10 } },
-    { name: "星空キャンプ", icon: "⛺", text: "満天の星空の下で眠った", fx: { happy: 10 } },
-    { name: "ゴールまであと少し…！", icon: "✨", text: "ゴールが見えてきた。風が追い風になった", fx: { luck: 5 } },
-    { name: "GOAL", icon: "🏁", text: "自分らしい人生！" }
+    ], theme: "lavender", badge: "2択", anim: "choice" },
+    { name: "一生のんびりスローライフ", icon: "🦥", text: "森のベンチでお昼寝。四つ葉のしおりを見つけたよ", fx: { happy: 10, skill: -5 }, treasure: "clover_charm", theme: "mint", badge: "お宝＆❤️+10", anim: "treasure" },
+    { name: "幽霊屋敷で肝試し…！", icon: "👻", text: "怖かったけど、度胸と笑い話が手に入った", fx: { luck: -10, happy: 10 }, theme: "lavender", badge: "❤️+10 / 🍀-10", anim: "curse" },
+    { name: "別荘地セール！", icon: "🏡", text: "すてきな土地のセールを発見。投資してみる？", choice: [
+      { label: "思い切って購入する（-1,000G / ❤️+20）", fx: { g: -1000, happy: 20, luck: 5 }, result: "理想の暮らしに一歩近づいた！" },
+      { label: "今回は見送って貯金する（+200G）", fx: { g: 200 }, result: "堅実に資金をキープした！" }
+    ], theme: "mint", badge: "2択", anim: "choice" },
+    { name: "海外旅行へ！", icon: "🧳", text: "南の島の風に吹かれて心もピカピカ", fx: { g: -600, happy: 15 }, theme: "sky", badge: "❤️+15", anim: "heart" },
+    { name: "推しに認知される", icon: "🌟", text: "推しに名前を覚えてもらえた！奇跡の瞬間！", fx: { happy: 25, g: -200 }, theme: "pink", badge: "❤️+25", anim: "heart" },
+    { name: "資格を取る", icon: "📜", text: "コツコツ勉強の成果で難関資格ゲット！", fx: { skill: 15, g: -300 }, theme: "sky", badge: "⭐+15", anim: "skill" },
+    { name: "宝くじが当たる！", icon: "🎫", text: "なんと宝くじが大当たり！", fx: { g: 1500, luck: -5 }, theme: "sunny", badge: "+1,500G", anim: "coin" },
+    { name: "ドクダミ畑に迷い込む", icon: "🌿", text: "白い花が咲き誇るドクダミ畑で一休み", rest: true, theme: "lavender", badge: "1回休み", anim: "rest" },
+    { name: "転職する", icon: "💼", text: "新しいキャリアのチャンス！どちらを選ぶ？", choice: [
+      { label: "ベンチャー企業（+1,000G / ❤️-10）", fx: { g: 1000, happy: -10 }, result: "忙しいけど収入大幅アップ！" },
+      { label: "のんびり企業（❤️+10 / +300G）", fx: { happy: 10, g: 300 }, result: "穏やかな毎日が始まった" }
+    ], theme: "sky", badge: "キャリア2択", anim: "choice" },
+    { name: "猫カフェで癒やされる", icon: "🐈", text: "もふもふの猫たちに囲まれて至福の時間", fx: { happy: 10, g: -200 }, synergy: { building: "catland", fx: { happy: 10, luck: 5 }, note: "ねこねこランド連携で ❤️+10＆🍀+5！" }, theme: "pink", badge: "❤️+10", anim: "heart" },
+    { name: "副業が当たる", icon: "💻", text: "副業の仕事がうまく回り始めた！", fx: { g: 700, skill: 5 }, synergy: { building: "atelier", fx: { g: 600 }, note: "アトリエ連携でさらに +600G！" }, theme: "sunny", badge: "+700G / ⭐+5", anim: "coin" },
+    { name: "台風で足止め", icon: "🌀", text: "台風が過ぎるまでお家でホットココア", rest: true, theme: "lavender", badge: "1回休み", anim: "rest" },
+    { name: "恩師と再会", icon: "🎓", text: "恩師の言葉で背中を押された。星詠みのオーブを譲ってもらった！", fx: { skill: 10, happy: 5 }, treasure: "star_orb", theme: "sky", badge: "お宝＆⭐+10", anim: "treasure" },
+    { name: "クジラのいる海辺へ", icon: "🐳", text: "青いクジラが歌う貝殻を届けてくれた！", fx: { luck: 10, happy: 10 }, treasure: "whale_shell", theme: "sky", badge: "お宝＆🍀+10", anim: "treasure" },
+    { name: "衝動買い！", icon: "🛍️", text: "キラキラの限定品に一目惚れ！", fx: { g: -500, happy: 12 }, theme: "pink", badge: "❤️+12", anim: "spend" },
+    { name: "星空キャンプ", icon: "⛺", text: "満天の星空の下、焚き火を囲んで語った", fx: { happy: 12, luck: 5 }, theme: "mint", badge: "❤️+12 / 🍀+5", anim: "luck" },
+    { name: "ゴールまであと少し…！", icon: "✨", text: "お城の鐘が聞こえる！ひみつの鍵を手に入れた", fx: { luck: 8, g: 400 }, treasure: "dream_key", theme: "sunny", badge: "お宝＆+400G", anim: "treasure" },
+    { name: "GOAL", icon: "🏁", text: "あなただけの素敵な人生ゴール！", theme: "pink", badge: "エンディング", anim: "goal" }
   ];
   // 60マス版の拡張マス（40マス列の途中に2個ずつ差し込む）
   const LIFE_EXTRA = [
-    { name: "占いが大当たり", icon: "🔯", text: "占いの結果がことごとく当たった", fx: { luck: 15 } },
-    { name: "推しのライブ最前列", icon: "🎤", text: "最前列で推しを見られた！", fx: { happy: 20, g: -400 } },
-    { name: "引っ越し", icon: "📦", text: "新しい部屋で気分一新", fx: { happy: 5, g: -300 } },
-    { name: "懐かしのゲームにハマる", icon: "👾", text: "昔のゲームを遊び直して腕と笑顔が戻った", fx: { skill: 5, happy: 5 } },
-    { name: "野良猫がついてくる", icon: "🐈", text: "帰り道、野良猫がついてきた", fx: { happy: 10 } },
-    { name: "臨時収入", icon: "💴", text: "思いがけない臨時収入", fx: { g: 600 } },
-    { name: "スマホを落とす", icon: "📱", text: "画面がバキバキに…修理代が痛い", fx: { g: -350 } },
-    { name: "星に願いを", icon: "🌠", text: "流れ星に願いをかけた", fx: { luck: 10 } },
-    { name: "手作り市で売れる", icon: "🧶", text: "手作りの品が飛ぶように売れた", fx: { g: 400, skill: 5 } },
-    { name: "ドクダミ茶を飲まされる", icon: "🍵", text: "健康にはいいらしいけど…うーん", fx: { happy: -10 } },
-    { name: "散歩で四つ葉", icon: "🍀", text: "四つ葉のクローバーを見つけた", fx: { luck: 10, happy: 5 } },
-    { name: "昔の友達から連絡", icon: "💌", text: "懐かしい友達から便りが届いた", fx: { happy: 10 } },
-    { name: "棚ぼた", icon: "🎁", text: "棚からぼたもち、臨時のおすそ分け", fx: { g: 300 } },
-    { name: "読書の秋", icon: "📚", text: "本の世界に没頭して知識が増えた", fx: { skill: 10 } },
-    { name: "猫に起こされる", icon: "🐱", text: "猫に起こされて二度寝できない（幸せ）", rest: true },
-    { name: "謎の手紙", icon: "✉️", text: "手紙の地図をたどったら近道だった", move: 3 },
-    { name: "物置からお宝", icon: "🗝️", text: "物置の奥から昔のお宝が出てきた", fx: { g: 500 } },
-    { name: "健康診断オールA", icon: "🩺", text: "健康そのもの！と太鼓判を押された", fx: { happy: 10 } },
-    { name: "推し活遠征", icon: "🚄", text: "遠征先で最高のライブだった", fx: { g: -700, happy: 20 } },
-    { name: "小さな奇跡", icon: "🌈", text: "雨上がりに二重の虹が見えた", fx: { luck: 15, happy: 5 } }
+    { name: "占いが大当たり", icon: "🔯", text: "占いの結果がことごとく当たった", fx: { luck: 15 }, theme: "lavender", badge: "🍀+15", anim: "luck" },
+    { name: "推しのライブ最前列", icon: "🎤", text: "最前列で推しを見られた！神席すぎ！", fx: { happy: 20, g: -400 }, theme: "pink", badge: "❤️+20", anim: "heart" },
+    { name: "引っ越し", icon: "📦", text: "新しい部屋で気分一新", fx: { happy: 5, g: -300 }, theme: "mint", badge: "❤️+5", anim: "spend" },
+    { name: "懐かしのゲームにハマる", icon: "👾", text: "昔のゲームを遊び直して腕と笑顔が戻った", fx: { skill: 5, happy: 5 }, theme: "sky", badge: "⭐+5 / ❤️+5", anim: "skill" },
+    { name: "野良猫がついてくる", icon: "🐈", text: "帰り道、可愛い白猫がついてきた", fx: { happy: 10 }, theme: "pink", badge: "❤️+10", anim: "heart" },
+    { name: "臨時収入", icon: "💴", text: "思いがけない臨時収入ゲット！", fx: { g: 600 }, theme: "sunny", badge: "+600G", anim: "coin" },
+    { name: "スマホを落とす", icon: "📱", text: "画面がバキバキに…修理代が痛い", fx: { g: -350 }, theme: "lavender", badge: "-350G", anim: "spend" },
+    { name: "星に願いを", icon: "🌠", text: "流れ星に願いをかけた", fx: { luck: 10 }, theme: "sky", badge: "🍀+10", anim: "luck" },
+    { name: "手作り市で売れる", icon: "🧶", text: "手作りの品が飛ぶように売れた！", fx: { g: 400, skill: 5 }, theme: "mint", badge: "+400G / ⭐+5", anim: "coin" },
+    { name: "ドクダミ茶を飲まされる", icon: "🍵", text: "健康にはいいらしいけど…クセがつよい", fx: { happy: -10 }, theme: "lavender", badge: "❤️-10", anim: "curse" },
+    { name: "散歩で四つ葉", icon: "🍀", text: "四つ葉のクローバーを見つけた", fx: { luck: 10, happy: 5 }, theme: "mint", badge: "🍀+10", anim: "luck" },
+    { name: "昔の友達から連絡", icon: "💌", text: "懐かしい友達から嬉しい便りが届いた", fx: { happy: 10 }, theme: "pink", badge: "❤️+10", anim: "heart" },
+    { name: "棚ぼた", icon: "🎁", text: "棚からぼたもち、臨時のおすそ分け", fx: { g: 300 }, theme: "sunny", badge: "+300G", anim: "coin" },
+    { name: "読書の秋", icon: "📚", text: "本の世界に没頭して知識が増えた", fx: { skill: 10 }, theme: "sky", badge: "⭐+10", anim: "skill" },
+    { name: "猫に起こされる", icon: "🐱", text: "朝5時に猫に起こされて二度寝できない（幸せ）", rest: true, theme: "pink", badge: "1回休み", anim: "rest" },
+    { name: "謎の手紙", icon: "✉️", text: "手紙の地図をたどったら近道だった！", move: 3, theme: "sky", badge: "3マス進む", anim: "warp" },
+    { name: "物置からお宝", icon: "🗝️", text: "物置の奥から黄金の王冠が出てきた！", fx: { g: 500 }, treasure: "crown", theme: "sunny", badge: "お宝＆+500G", anim: "treasure" },
+    { name: "健康診断オールA", icon: "🩺", text: "健康そのもの！と太鼓判を押された", fx: { happy: 10 }, theme: "mint", badge: "❤️+10", anim: "heart" },
+    { name: "推し活遠征", icon: "🚄", text: "遠征先で最高のライブだった！", fx: { g: -700, happy: 20 }, theme: "pink", badge: "❤️+20", anim: "heart" },
+    { name: "小さな奇跡", icon: "🌈", text: "雨上がりに二重の虹！虹色クリスタルを拾った", fx: { luck: 15, happy: 5 }, treasure: "rainbow_gem", theme: "sunny", badge: "お宝＆🍀+15", anim: "treasure" }
   ];
   // 60マス版：この base インデックスの直後に拡張マスを2個ずつ差し込む（計+20）
   const LIFE_INSERT_AFTER = [3, 7, 11, 15, 19, 23, 27, 31, 35, 38];
@@ -263,9 +358,7 @@
     }
     return lifeSpacesCache[size];
   }
-  // くねくね一本道の座標生成（6列グリッド用）。
-  // 行ごとに [開始列, 終了列] を繰り返し、前行の終了列＝次行の開始列にすることで、
-  // 隣接マス同士が必ず上下左右で隣り合う蛇行レイアウトになる。
+  // くねくね一本道の座標生成（6列グリッド互換用＋自由曲線座標用）
   const LIFE_WAVE_SPANS = [[1, 6], [6, 2], [2, 6], [6, 1], [1, 5], [5, 1]];
   function lifeWavePath(count) {
     const path = [];
@@ -280,6 +373,59 @@
       row++;
     }
     return path;
+  }
+  const LIFE_CURVE_40 = [
+    [9, 17], [22, 13], [36, 17], [51, 13], [66, 17], [81, 14], [91, 21],
+    [91, 35], [81, 47], [67, 51], [52, 47], [37, 51], [22, 47], [11, 53],
+    [10, 67], [19, 81], [34, 85], [49, 81], [64, 85], [79, 81], [90, 86]
+  ];
+  const LIFE_CURVE_60 = [
+    [9, 11], [23, 8], [38, 12], [53, 8], [68, 12], [83, 9], [91, 16],
+    [89, 28], [76, 35], [61, 31], [46, 35], [31, 31], [17, 35], [9, 43],
+    [11, 54], [26, 61], [41, 57], [56, 61], [71, 57], [85, 61], [91, 70],
+    [85, 81], [70, 86], [55, 82], [40, 86], [25, 82], [11, 88]
+  ];
+  const lifeCurveCache = {};
+  function lifeFreePath(count) {
+    if (lifeCurveCache[count]) return lifeCurveCache[count];
+    const is60 = count > 45;
+    const waypoints = is60 ? LIFE_CURVE_60 : LIFE_CURVE_40;
+    const yScale = is60 ? 1.18 : 0.98;
+    const catmull = (p0, p1, p2, p3, t) => {
+      const t2 = t * t, t3 = t2 * t;
+      return [
+        0.5 * ((2 * p1[0]) + (-p0[0] + p2[0]) * t + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3),
+        0.5 * ((2 * p1[1]) + (-p0[1] + p2[1]) * t + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3)
+      ];
+    };
+    const dense = [];
+    for (let i = 0; i < waypoints.length - 1; i++) {
+      const p0 = waypoints[Math.max(0, i - 1)];
+      const p1 = waypoints[i];
+      const p2 = waypoints[i + 1];
+      const p3 = waypoints[Math.min(waypoints.length - 1, i + 2)];
+      for (let s = 0; s < 24; s++) dense.push(catmull(p0, p1, p2, p3, s / 24));
+    }
+    dense.push(waypoints[waypoints.length - 1]);
+    const cum = [0];
+    for (let i = 1; i < dense.length; i++) {
+      cum.push(cum[i - 1] + Math.hypot(dense[i][0] - dense[i - 1][0], (dense[i][1] - dense[i - 1][1]) * yScale));
+    }
+    const total = cum[cum.length - 1];
+    const out = [];
+    for (let k = 0; k < count; k++) {
+      const target = count > 1 ? (k / (count - 1)) * total : 0;
+      let idx = cum.findIndex((c) => c >= target);
+      if (idx <= 0) idx = 1;
+      const prev = cum[idx - 1], next = cum[idx];
+      const r = next === prev ? 0 : (target - prev) / (next - prev);
+      out.push({
+        x: dense[idx - 1][0] + (dense[idx][0] - dense[idx - 1][0]) * r,
+        y: dense[idx - 1][1] + (dense[idx][1] - dense[idx - 1][1]) * r
+      });
+    }
+    lifeCurveCache[count] = out;
+    return out;
   }
   function soloLifeSize() {
     try { return localStorage.getItem("dokudamiLifeSize") === "60" ? 60 : 40; } catch (e) { return 40; }
@@ -312,6 +458,12 @@
     const c999 = (v) => Math.max(0, Math.min(999, num(v)));
     return { g: Math.max(0, num(src.g)), happy: c999(src.happy), skill: c999(src.skill), luck: c999(src.luck) };
   }
+  function calcLifeAsset(stats, buildings, treasures) {
+    let total = (stats && typeof stats.g === "number") ? stats.g : 0;
+    (buildings || []).forEach((id) => { if (LIFE_BUILDING_MAP[id]) total += LIFE_BUILDING_MAP[id].value; });
+    (treasures || []).forEach((id) => { if (LIFE_TREASURE_MAP[id]) total += LIFE_TREASURE_MAP[id].value; });
+    return total;
+  }
   // マス効果（fx）を自分のステータスへ反映し、変化の説明リストを返す
   function applyLifeFx(fx) {
     if (!fx) return [];
@@ -328,15 +480,301 @@
     life.stats = clampLifeStats(st);
     return notes;
   }
+
+  function lifeBuildingSpots(is60) {
+    if (is60) {
+      return {
+        cottage: { x: 195, y: 240 },
+        castle: { x: 468, y: 225 },
+        atelier: { x: 240, y: 520 },
+        cafe: { x: 410, y: 525 },
+        catland: { x: 520, y: 805 }
+      };
+    }
+    return {
+      cottage: { x: 190, y: 290 },
+      castle: { x: 468, y: 268 },
+      atelier: { x: 230, y: 615 },
+      cafe: { x: 365, y: 620 },
+      catland: { x: 500, y: 610 }
+    };
+  }
+  function lifeBuildingPercentPos(id) {
+    const is60 = lifeBoardSize() > 45;
+    const h = is60 ? 1180 : 980;
+    const spot = lifeBuildingSpots(is60)[id] || { x: 500, y: h * 0.45 };
+    return {
+      xPct: ((spot.x + 32) / 1000) * 100,
+      yPct: ((spot.y + 28) / h) * 100
+    };
+  }
+
+  // エリア別の背景ワールド（広大なS字バンドの谷間に風景＋川と木の橋＋建築スポットを配置）
+  let recentBuiltId = "";
+  function renderLifeScenery(justBuiltId) {
+    const sc = $("lifeScenery");
+    if (!sc) return;
+    if (justBuiltId) recentBuiltId = justBuiltId;
+    const is60 = lifeBoardSize() > 45;
+    const vbH = is60 ? 1180 : 980;
+    const spots = lifeBuildingSpots(is60);
+    const owned = new Set(life.buildings || []);
+    const lotOr = (id, label, svgBody) => {
+      const sp = spots[id];
+      const animCls = recentBuiltId === id ? " just-built" : "";
+      if (owned.has(id)) {
+        return `<g class="scenery-building${animCls}" transform="translate(${sp.x},${sp.y})">${svgBody}</g>`;
+      }
+      return `<g class="scenery-lot" transform="translate(${sp.x},${sp.y})" opacity="0.72"><ellipse cx="32" cy="40" rx="30" ry="10" fill="#ffffffd8" stroke="#d1a6bd" stroke-dasharray="4 3" stroke-width="1.5"/><text x="32" y="43" text-anchor="middle" font-size="10" fill="#6b3e56" font-weight="800">🌱 ${label}</text></g>`;
+    };
+    const signBoard = (x, y, text, accent) => `
+      <g transform="translate(${x},${y})">
+        <rect x="-56" y="-12" width="112" height="23" rx="9" fill="#fffaf2" stroke="${accent || '#c49368'}" stroke-width="2"/>
+        <text x="0" y="3.5" text-anchor="middle" font-size="10.5" font-weight="800" fill="#4f2f40">${text}</text>
+      </g>`;
+    const castleSvg = lotOr("castle", "魔法のお城", `
+      <rect x="6" y="22" width="56" height="30" rx="6" fill="#fff6fb" stroke="#d89ab8" stroke-width="2"/>
+      <polygon points="8,22 18,3 28,22" fill="#f39ec0"/><polygon points="24,22 34,-2 44,22" fill="#a8c9f7"/><polygon points="40,22 50,5 60,22" fill="#f7c873"/>
+      <rect x="28" y="34" width="12" height="18" rx="6" fill="#d89ab8"/><circle cx="34" cy="14" r="3.5" fill="#ffe169"/>
+    `);
+    const atelierSvg = lotOr("atelier", "アトリエ", `
+      <rect x="6" y="18" width="48" height="26" rx="5" fill="#fffaf0" stroke="#d9b26f" stroke-width="2"/>
+      <polygon points="2,20 30,2 58,20" fill="#a8d5ba" stroke="#6aa583" stroke-width="2"/>
+      <circle cx="30" cy="31" r="6.5" fill="#ffd166"/><rect x="12" y="25" width="9" height="10" rx="2" fill="#9dd6f5"/>
+    `);
+    const cafeSvg = lotOr("cafe", "カフェ", `
+      <rect x="6" y="18" width="48" height="26" rx="5" fill="#fff7ed" stroke="#d48c70" stroke-width="2"/>
+      <path d="M2,20 L30,4 L58,20 Z" fill="#f08080" stroke="#c85a5a" stroke-width="2"/>
+      <rect x="11" y="15" width="38" height="7" rx="2" fill="#ffe0b2"/><rect x="24" y="26" width="12" height="18" rx="3" fill="#b56549"/>
+    `);
+    const cottageSvg = lotOr("cottage", "コテージ", `
+      <rect x="8" y="20" width="46" height="24" rx="5" fill="#fffdf6" stroke="#b68d65" stroke-width="2"/>
+      <polygon points="4,21 31,4 58,21" fill="#9cd3a7" stroke="#68a774" stroke-width="2"/>
+      <rect x="25" y="28" width="12" height="16" rx="2" fill="#b68d65"/><rect x="41" y="6" width="7" height="12" fill="#e29578"/>
+    `);
+    const catlandSvg = lotOr("catland", "ねこ広場", `
+      <ellipse cx="32" cy="38" rx="30" ry="13" fill="#ffe4ef" stroke="#eb9ec0" stroke-width="2"/>
+      <circle cx="32" cy="24" r="12" fill="#fff" stroke="#e494b6" stroke-width="2"/>
+      <polygon points="21,17 25,7 30,15" fill="#fff" stroke="#e494b6" stroke-width="1.6"/>
+      <polygon points="43,17 39,7 34,15" fill="#fff" stroke="#e494b6" stroke-width="1.6"/>
+      <circle cx="28" cy="23" r="1.7" fill="#5b3a4a"/><circle cx="36" cy="23" r="1.7" fill="#5b3a4a"/>
+      <path d="M29 28 Q32 30 35 28" stroke="#e46b94" stroke-width="1.6" fill="none"/>
+    `);
+
+    const layout40 = !is60 ? `
+        <!-- 木の看板「ようこそ！人生の大冒険へ！」（左上の空白） -->
+        <g transform="translate(88,308)">
+          <rect x="-4" y="20" width="10" height="36" rx="4" fill="#b78257"/>
+          <rect x="-58" y="-20" width="116" height="46" rx="10" fill="#f2cf9f" stroke="#a66f44" stroke-width="2.5" transform="rotate(-3)"/>
+          <text x="0" y="-2" text-anchor="middle" font-size="10.5" font-weight="900" fill="#53301c" transform="rotate(-3)">ようこそ！</text>
+          <text x="0" y="13" text-anchor="middle" font-size="10.5" font-weight="900" fill="#53301c" transform="rotate(-3)">人生の大冒険へ！🐾</text>
+        </g>
+
+        <!-- 上段バンド y~305：のんびり森の生活 / 魔法の国 / 宇宙のバグ領域 -->
+        <ellipse cx="236" cy="312" rx="112" ry="56" fill="#d3f0cc" opacity="0.72"/>
+        <circle cx="195" cy="282" r="22" fill="#9cd394" opacity="0.8"/><circle cx="222" cy="272" r="20" fill="#b5e3ab" opacity="0.85"/>
+        <circle cx="286" cy="288" r="22" fill="#9cd394" opacity="0.75"/>
+        ${cottageSvg}
+        ${signBoard(236, 344, "🌲 のんびり森の生活", "#8ab982")}
+
+        <ellipse cx="500" cy="306" rx="125" ry="54" fill="#ffe6f2" opacity="0.7"/>
+        ${castleSvg}
+        ${signBoard(500, 336, "🏰 魔法の国", "#d89ab8")}
+
+        <ellipse cx="755" cy="312" rx="142" ry="68" fill="url(#cosmosGrad)"/>
+        <g class="scenery-ufo" transform="translate(778,250)">
+          <polygon points="18,26 42,26 52,58 8,58" fill="#b8f2e6" opacity="0.35"/>
+          <path d="M18 18 Q30 2 42 18 Z" fill="#a8e6ff" stroke="#5d9cec" stroke-width="2"/>
+          <ellipse cx="30" cy="21" rx="22" ry="8" fill="#e0bbf9" stroke="#8e6bb8" stroke-width="2"/>
+        </g>
+        <g transform="translate(674,258)">
+          <circle cx="18" cy="18" r="14" fill="#ffd6a5" stroke="#e09f5a" stroke-width="1.5"/>
+          <ellipse cx="18" cy="18" rx="24" ry="6" fill="none" stroke="#b9a6f7" stroke-width="2.5" transform="rotate(-16 18 18)"/>
+        </g>
+        ${signBoard(752, 338, "🛸 宇宙のバグ領域", "#8e7cd6")}
+
+        <!-- 下段バンド y~645：キラキラ商店街 / 川＆橋＆夢の島 / 海のリゾート・伝説の洞窟・屋敷 -->
+        <ellipse cx="290" cy="648" rx="145" ry="68" fill="#fff0d9" opacity="0.68"/>
+        <g transform="translate(278,616)">
+          <rect x="0" y="16" width="32" height="24" rx="4" fill="#ffe3ef" stroke="#df99b9" stroke-width="1.5"/>
+          <polygon points="-2,16 16,3 34,16" fill="#f7a8c6"/>
+          <rect x="36" y="10" width="34" height="30" rx="4" fill="#e1f2ff" stroke="#8fbce6" stroke-width="1.5"/>
+          <polygon points="34,10 53,0 72,10" fill="#89c4f4"/>
+        </g>
+        ${atelierSvg}
+        ${cafeSvg}
+        ${signBoard(306, 682, "🛍️ キラキラ商店街", "#d99b66")}
+
+        <ellipse cx="545" cy="645" rx="135" ry="66" fill="#cdeeff" opacity="0.78"/>
+        <path d="M435 654 Q545 620 658 654" fill="none" stroke="#c89260" stroke-width="12" stroke-linecap="round"/>
+        <path d="M435 650 Q545 616 658 650" fill="none" stroke="#f0c797" stroke-width="4" stroke-dasharray="10 7"/>
+        <g class="scenery-whale" transform="translate(566,592)">
+          <path d="M8 22 Q20 6 32 22 L20 18 Z" fill="#5aa8e8"/>
+          <path d="M18 6 Q14 -2 9 1 M22 6 Q26 -2 31 1" stroke="#dff4ff" stroke-width="2" fill="none" stroke-linecap="round"/>
+        </g>
+        ${catlandSvg}
+        ${signBoard(545, 680, "🌳 夢の島", "#5b9bd5")}
+
+        <ellipse cx="786" cy="645" rx="135" ry="68" fill="url(#seaGrad)"/>
+        <g class="scenery-boat" transform="translate(734,606)">
+          <path d="M2 18 L34 18 L28 26 L8 26 Z" fill="#e59866"/>
+          <polygon points="18,2 18,17 31,17" fill="#fffdf7"/><polygon points="17,6 17,17 6,17" fill="#ffd1dc"/>
+        </g>
+        <g transform="translate(796,592)">
+          <rect x="10" y="18" width="54" height="28" rx="4" fill="#7c639c" stroke="#533d73" stroke-width="1.8"/>
+          <polygon points="8,18 20,3 32,18" fill="#5e4682"/><polygon points="30,18 40,0 50,18" fill="#4f3970"/><polygon points="48,18 58,3 68,18" fill="#5e4682"/>
+          <rect x="31" y="29" width="12" height="17" rx="6" fill="#ffd97d"/>
+        </g>
+        ${signBoard(786, 680, "🏝️ 海＆👻 屋敷", "#5b9bd5")}
+
+        <!-- 下辺中央ポケット y~930：伝説の洞窟 -->
+        <ellipse cx="520" cy="935" rx="150" ry="38" fill="#e2d8f8" opacity="0.72"/>
+        ${signBoard(520, 938, "💎 伝説の洞窟へ続く道", "#7c639c")}
+    ` : `
+        <!-- 60マス版：広大な4段ポケット配置 -->
+        <ellipse cx="232" cy="260" rx="115" ry="52" fill="#d3f0cc" opacity="0.72"/>
+        ${cottageSvg}
+        ${signBoard(236, 294, "🌲 のんびり森の生活", "#8ab982")}
+
+        <ellipse cx="500" cy="252" rx="125" ry="50" fill="#ffe6f2" opacity="0.7"/>
+        ${castleSvg}
+        ${signBoard(500, 286, "🏰 魔法の国", "#d89ab8")}
+
+        <ellipse cx="766" cy="258" rx="135" ry="62" fill="url(#cosmosGrad)"/>
+        <g class="scenery-ufo" transform="translate(790,196)">
+          <path d="M18 18 Q30 2 42 18 Z" fill="#a8e6ff" stroke="#5d9cec" stroke-width="2"/>
+          <ellipse cx="30" cy="21" rx="22" ry="8" fill="#e0bbf9" stroke="#8e6bb8" stroke-width="2"/>
+        </g>
+        ${signBoard(766, 286, "🛸 宇宙のバグ領域", "#8e7cd6")}
+
+        <ellipse cx="320" cy="542" rx="152" ry="56" fill="#fff0d9" opacity="0.68"/>
+        ${atelierSvg}
+        ${cafeSvg}
+        ${signBoard(340, 578, "🛍️ キラキラ商店街", "#d99b66")}
+
+        <ellipse cx="670" cy="542" rx="145" ry="56" fill="#cdeeff" opacity="0.78"/>
+        <path d="M565 546 Q670 512 775 546" fill="none" stroke="#c89260" stroke-width="11" stroke-linecap="round"/>
+        ${signBoard(670, 572, "🌉 星降る橋", "#5b9bd5")}
+
+        <ellipse cx="320" cy="832" rx="145" ry="56" fill="url(#seaGrad)"/>
+        ${signBoard(320, 850, "🏝️ 海のリゾート", "#5b9bd5")}
+
+        <ellipse cx="552" cy="832" rx="125" ry="56" fill="#d9f5eb" opacity="0.78"/>
+        ${catlandSvg}
+        ${signBoard(552, 862, "🌳 夢の島", "#68b092")}
+
+        <ellipse cx="770" cy="832" rx="120" ry="54" fill="#e4d6f5" opacity="0.74"/>
+        ${signBoard(770, 850, "👻 呪われた屋敷", "#7c639c")}
+    `;
+
+    sc.innerHTML = `
+      <svg class="life-scenery-svg" viewBox="0 0 1000 ${vbH}" preserveAspectRatio="none">
+        <defs>
+          <linearGradient id="worldSky" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#e3f2ff"/>
+            <stop offset="45%" stop-color="#fef1f7"/>
+            <stop offset="75%" stop-color="#efe8ff"/>
+            <stop offset="100%" stop-color="#e7f7ea"/>
+          </linearGradient>
+          <radialGradient id="cosmosGrad" cx="50%" cy="45%" r="55%">
+            <stop offset="0%" stop-color="#6979d6" stop-opacity="0.45"/>
+            <stop offset="65%" stop-color="#a594f9" stop-opacity="0.22"/>
+            <stop offset="100%" stop-color="#a594f9" stop-opacity="0"/>
+          </radialGradient>
+          <linearGradient id="seaGrad" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#8cd3ff" stop-opacity="0.72"/>
+            <stop offset="100%" stop-color="#bfeaff" stop-opacity="0.65"/>
+          </linearGradient>
+        </defs>
+        <rect width="1000" height="${vbH}" fill="url(#worldSky)"/>
+
+        <!-- 大きなパステル虹 -->
+        <path d="M270 165 Q502 -12 734 165" fill="none" stroke="#ffb3c6" stroke-width="14" opacity="0.34"/>
+        <path d="M282 172 Q502 4 722 172" fill="none" stroke="#ffe599" stroke-width="12" opacity="0.36"/>
+        <path d="M294 179 Q502 20 710 179" fill="none" stroke="#b5ead7" stroke-width="12" opacity="0.34"/>
+
+        ${layout40}
+
+        <!-- 雲とキラキラ -->
+        <g class="scenery-cloud">
+          <path d="M84 44 Q94 28 112 32 Q128 20 144 34 Q158 34 160 48 L80 48 Z" fill="#fff" opacity="0.88"/>
+          <path d="M610 42 Q620 26 638 30 Q654 18 670 32 Q684 32 686 46 L606 46 Z" fill="#fff" opacity="0.85"/>
+        </g>
+        <g class="scenery-sparkle" fill="#ffd166">
+          <circle cx="368" cy="48" r="3.5"/><circle cx="710" cy="68" r="3"/><circle cx="944" cy="140" r="3.5"/>
+          <circle cx="104" cy="400" r="3"/><circle cx="640" cy="430" r="3.5"/><circle cx="870" cy="545" r="3.2"/>
+        </g>
+      </svg>
+    `;
+  }
+
+  function lifeTileSizeClass(i, last, meta) {
+    if (i === 0 || i === last) return "size-hero";
+    if (!meta) return "size-sm";
+    if (meta.choice || meta.dice || meta.treasure || meta.again || meta.synergy) return "size-lg";
+    if (typeof meta.move === "number" || meta.rest || (meta.fx && ((meta.fx.g || 0) >= 800 || (meta.fx.happy || 0) >= 15 || (meta.fx.skill || 0) >= 15))) return "size-md";
+    return "size-sm";
+  }
+
+  function openSpaceDetail(idx) {
+    const pop = $("spaceDetailPopover");
+    if (!pop) return;
+    const sp = lifeSpacesNow()[idx];
+    if (!sp) return;
+    if ($("spaceDetailEmoji")) $("spaceDetailEmoji").textContent = sp.icon || "✨";
+    if ($("spaceDetailNum")) $("spaceDetailNum").textContent = idx === 0 ? "START / 00" : `マス ${String(idx).padStart(2, "0")}`;
+    if ($("spaceDetailTitle")) $("spaceDetailTitle").textContent = sp.name || "";
+    if ($("spaceDetailDesc")) $("spaceDetailDesc").textContent = sp.text || "";
+    const badgeEl = $("spaceDetailBadge");
+    if (badgeEl) {
+      badgeEl.hidden = !sp.badge;
+      if (sp.badge) badgeEl.textContent = sp.badge;
+    }
+    pop.hidden = false;
+  }
+  function closeSpaceDetail() {
+    const pop = $("spaceDetailPopover");
+    if (pop) pop.hidden = true;
+  }
+
   function renderBoard(id, spaces, position, path) {
     const board=$(id); if(!board)return;
     board.innerHTML="";
+    const isLifeWave = id==="lifeBoard" && spaces.length > 10;
+    const freePts = isLifeWave ? lifeFreePath(spaces.length) : null;
+    if (isLifeWave) {
+      board.classList.toggle("size-60", spaces.length > 45);
+      renderLifeScenery();
+    }
     spaces.forEach((space,i)=>{
       const cell=document.createElement("div");
-      cell.className="board-cell"+(i===0?" start-cell":"")+(i===spaces.length-1?" goal-cell":"")+(i===position?" current-cell":"")+(space[3]?" event-cell":"");
-      cell.innerHTML=`<span class="cell-num">${String(i).padStart(2,"0")}</span><span class="cell-emoji">${space[1]}</span><span class="cell-name">${space[0]}</span>`;
+      const meta = isLifeWave ? lifeSpacesNow()[i] : null;
+      const themeCls = meta && meta.theme ? (" cell-theme-" + meta.theme) : "";
+      const sizeCls = isLifeWave ? (" " + lifeTileSizeClass(i, spaces.length - 1, meta)) : "";
+      const badgeHtml = meta && meta.badge ? `<span class="cell-badge">${meta.badge}</span>` : "";
+      cell.className="board-cell"+themeCls+sizeCls+(i===0?" start-cell":"")+(i===spaces.length-1?" goal-cell":"")+(i===position?" current-cell":"")+(space[3]?" event-cell":"");
+      cell.innerHTML=`<span class="cell-num">${String(i).padStart(2,"0")}</span><span class="cell-emoji">${space[1]}</span><span class="cell-name">${space[0]}</span>${badgeHtml}`;
       cell.title=space[2];
       cell.style.setProperty("--tilt",(((i%2===0)?1:-1)*(0.7+(i%3)*0.35)).toFixed(2)+"deg");
+      if (isLifeWave && freePts && freePts[i]) {
+        cell.style.left = freePts[i].x.toFixed(2) + "%";
+        cell.style.top = freePts[i].y.toFixed(2) + "%";
+        cell.setAttribute("role", "button");
+        cell.setAttribute("tabindex", "0");
+        cell.setAttribute("aria-label", `${space[0]}（${space[2]}）`);
+        if (typeof cell.addEventListener === "function") {
+          cell.addEventListener("click", (e) => {
+            if (e && e.stopPropagation) e.stopPropagation();
+            openSpaceDetail(i);
+          });
+          cell.addEventListener("keydown", (e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              if (e.preventDefault) e.preventDefault();
+              openSpaceDetail(i);
+            }
+          });
+        }
+      }
       if(path&&path[i]){cell.style.gridRowStart=path[i][0];cell.style.gridColumnStart=path[i][1];}
       board.appendChild(cell);
     });
@@ -393,7 +831,7 @@
     requestAnimationFrame(()=>drawRoute(board));
   }
   const job = {position:0,busy:false,skip:false,rolls:0};
-  const life = {position:0,busy:false,rolls:0,skip:false,stats:{g:LIFE_STATS0.g,happy:LIFE_STATS0.happy,skill:LIFE_STATS0.skill,luck:LIFE_STATS0.luck}};
+  const life = {position:0,busy:false,rolls:0,skip:false,treasures:[],buildings:[],stats:{g:LIFE_STATS0.g,happy:LIFE_STATS0.happy,skill:LIFE_STATS0.skill,luck:LIFE_STATS0.luck}};
   const jobLast = () => jobBoardSpaces.length-1;
   // renderBoard から自分のローカル位置を参照するためのヘルパー（初期化順に依存しないよう try で守る）
   function localBoardPos(id) {
@@ -417,17 +855,75 @@
   function endLifeRoomTurn(){
     const v=roomView();
     if(!roomActive()||(v&&v.game_over))return;
-    if(roomMyTurn())window.DokudamiRoom.move({position:life.position,rolls:life.rolls,skip:life.skip,stats:life.stats}).catch(()=>{});
+    if(roomMyTurn())window.DokudamiRoom.move({position:life.position,rolls:life.rolls,skip:life.skip,stats:life.stats,treasures:life.treasures,buildings:life.buildings}).catch(()=>{});
+  }
+  let lastTurnBannerKey = "";
+  let turnPopTimer = null;
+  function updateTurnSpotlight(view) {
+    const banner = $("turnSpotlightBanner");
+    if (!banner) return;
+    if (!view || !view.active) {
+      banner.hidden = true;
+      lastTurnBannerKey = "";
+      return;
+    }
+    const icons = ["🐱", "🐶", "🐰", "🦊", "🐻", "🐼"];
+    const players = view.players || [];
+    const curIdx = typeof view.turn_index === "number" ? view.turn_index : 0;
+    const curP = players[curIdx] || null;
+    const icon = icons[curIdx % icons.length];
+    const over = !!view.game_over;
+    const mine = !over && roomMyTurn();
+    banner.hidden = false;
+    banner.classList.toggle("is-my-turn", mine);
+    banner.classList.toggle("is-other-turn", !over && !mine);
+    banner.classList.toggle("is-game-over", over);
+
+    if ($("turnSpotlightIcon")) $("turnSpotlightIcon").textContent = over ? "🏁" : (mine ? "🎲" : icon);
+    if ($("turnSpotlightTitle")) {
+      $("turnSpotlightTitle").textContent = over
+        ? "対戦が終了しました！"
+        : (mine ? "あなたのターン！" : `${icon} ${curP ? curP.name : "メンバー"}さんのターン`);
+    }
+    if ($("turnSpotlightSub")) {
+      $("turnSpotlightSub").textContent = over
+        ? "結果発表をチェックしよう"
+        : (mine ? "サイコロを振って冒険を進めよう✨" : "相手がサイコロを振っています…");
+    }
+    if ($("turnSpotlightBadge")) {
+      $("turnSpotlightBadge").textContent = over ? "FINISH" : (mine ? "YOUR TURN" : "WAITING");
+    }
+
+    const key = `${curIdx}:${view.turn_number || 0}:${mine ? "1" : "0"}`;
+    const pop = $("turnChangePop");
+    if (pop && !over && key !== lastTurnBannerKey) {
+      const hadPrev = lastTurnBannerKey !== "";
+      lastTurnBannerKey = key;
+      if (hadPrev || mine) {
+        if ($("turnChangeIcon")) $("turnChangeIcon").textContent = mine ? "🎲" : icon;
+        if ($("turnChangeLabel")) {
+          $("turnChangeLabel").textContent = mine
+            ? "あなたのターン！"
+            : `${curP ? curP.name : "メンバー"}さんのターン！`;
+        }
+        pop.classList.toggle("is-mine", mine);
+        pop.hidden = false;
+        if (turnPopTimer) clearTimeout(turnPopTimer);
+        turnPopTimer = setTimeout(() => { pop.hidden = true; }, 2400);
+      }
+    }
   }
   function refreshRoomGate(){
-    if(!roomActive())return;
     const v=roomView();
+    updateTurnSpotlight(v);
+    if(!roomActive())return;
     const over=!!(v&&v.game_over);
     const mine=!over&&roomMyTurn();
     // 自分のサイコロ演出・移動の最中は、ポーリング由来のゲート更新で
     // ボタンを奪わない（自分の操作はサーバー往復で止めない）
     if($("rollButton")&&!job.busy)$("rollButton").disabled=!mine||job.position>=jobLast();
     if($("lifeRollButton")&&!life.busy)$("lifeRollButton").disabled=!mine||life.position>=lifeLast();
+    if($("lifeQuickRollBtn")&&!life.busy)$("lifeQuickRollBtn").disabled=!mine||life.position>=lifeLast();
     if($("modalRollButton"))$("modalRollButton").disabled=!mine;
   }
   function applyRoomState(d){
@@ -439,7 +935,15 @@
       // 初回だけ、自分のコマ位置を部屋側の状態に合わせる
       roomSynced=true;
       if(mode==="job"){job.position=Math.max(0,Math.min(jobLast(),me.state.position|0));job.skip=!!me.state.skip;if(typeof me.state.rolls==="number")job.rolls=me.state.rolls;updateJob();}
-      else{life.position=Math.max(0,Math.min(lifeLastFromSettings(d.settings),me.state.position|0));if(typeof me.state.rolls==="number")life.rolls=me.state.rolls;life.skip=!!me.state.skip;if(me.state.stats)life.stats=clampLifeStats(Object.assign({},LIFE_STATS0,me.state.stats));updateLife();}
+      else{
+        life.position=Math.max(0,Math.min(lifeLastFromSettings(d.settings),me.state.position|0));
+        if(typeof me.state.rolls==="number")life.rolls=me.state.rolls;
+        life.skip=!!me.state.skip;
+        if(Array.isArray(me.state.treasures))life.treasures=me.state.treasures.slice();
+        if(Array.isArray(me.state.buildings))life.buildings=me.state.buildings.slice();
+        if(me.state.stats)life.stats=clampLifeStats(Object.assign({},LIFE_STATS0,me.state.stats));
+        updateLife();
+      }
     }else{
       // 自分の盤面はローカルが正。他プレイヤーのコマ表示だけ更新する
       if(me&&me.state&&typeof me.state.rolls==="number"){
@@ -460,13 +964,19 @@
     const rows = (view.players || []).map((p, idx) => {
       const st = p.state || {};
       const pos = typeof st.position === "number" ? st.position : 0;
+      const stats = (view.mode === "life" && st.stats && typeof st.stats === "object")
+        ? clampLifeStats(Object.assign({}, LIFE_STATS0, st.stats)) : null;
+      const buildings = Array.isArray(st.buildings) ? st.buildings : [];
+      const treasures = Array.isArray(st.treasures) ? st.treasures : [];
       return {
         idx: idx,
         name: p.name || ("プレイヤー" + (idx + 1)),
         pos: pos,
         rolls: typeof st.rolls === "number" ? st.rolls : 0,
-        stats: (view.mode === "life" && st.stats && typeof st.stats === "object")
-          ? clampLifeStats(Object.assign({}, LIFE_STATS0, st.stats)) : null,
+        stats: stats,
+        buildings: buildings,
+        treasures: treasures,
+        asset: stats ? calcLifeAsset(stats, buildings, treasures) : 0,
         goaled: pos >= last,
         goalTurn: typeof st.goal_turn === "number" ? st.goal_turn : null
       };
@@ -524,11 +1034,12 @@
       // 人生版の称号：各ステータスの1位に付ける（同点は参加順で先の人）
       const titles = {};
       if (view.mode === "life") {
-        [["happy", "👑 最幸の人生"], ["g", "💰 大富豪"], ["skill", "⭐ 天才肌"], ["luck", "🍀 強運の持ち主"]].forEach((pair) => {
+        [["happy", "👑 最幸の人生"], ["asset", "💰 大富豪"], ["skill", "⭐ 天才肌"], ["luck", "🍀 強運の持ち主"]].forEach((pair) => {
           let best = -1;
           let bestIdx = -1;
           rows.forEach((r) => {
-            if (r.stats && r.stats[pair[0]] > best) { best = r.stats[pair[0]]; bestIdx = r.idx; }
+            const val = pair[0] === "asset" ? r.asset : (r.stats ? r.stats[pair[0]] : -1);
+            if (r.stats && val > best) { best = val; bestIdx = r.idx; }
           });
           if (bestIdx >= 0) titles[bestIdx] = titles[bestIdx] ? titles[bestIdx] + " ・ " + pair[1] : pair[1];
         });
@@ -547,7 +1058,10 @@
         if (r.stats) {
           const statsLine = document.createElement("span");
           statsLine.className = "result-detail";
-          statsLine.textContent = `💰${fmtNum(r.stats.g)}G ❤${r.stats.happy} ⭐${r.stats.skill} 🍀${r.stats.luck}` + (titles[r.idx] ? ` ／ ${titles[r.idx]}` : "");
+          const colInfo = (r.buildings.length || r.treasures.length)
+            ? ` ／ 🏛️${r.buildings.length} 💎${r.treasures.length}（総資産 ${fmtNum(r.asset)}G）`
+            : "";
+          statsLine.textContent = `💰${fmtNum(r.stats.g)}G ❤${r.stats.happy} ⭐${r.stats.skill} 🍀${r.stats.luck}` + colInfo + (titles[r.idx] ? ` ／ ${titles[r.idx]}` : "");
           li.appendChild(statsLine);
         }
         list.appendChild(li);
@@ -557,6 +1071,29 @@
     launchConfetti();
   }
   if ($("closeResult")) $("closeResult").addEventListener("click", () => { if ($("resultModal")) $("resultModal").hidden = true; });
+
+  // ==== マス演出用 SVG アニメーション ====
+  function renderEventAnim(el, kind) {
+    if (!el) return;
+    const k = kind || "default";
+    const svgs = {
+      coin: `<svg class="fx-svg fx-coin" viewBox="0 0 120 90"><ellipse cx="60" cy="78" rx="34" ry="7" fill="#e9dfc7"/><rect x="34" y="42" width="52" height="32" rx="7" fill="#d48c46" stroke="#8c5422" stroke-width="2.5"/><path d="M32 45 Q60 22 88 45 Z" fill="#f0a85b" stroke="#8c5422" stroke-width="2.5"/><rect x="55" y="42" width="10" height="12" rx="3" fill="#ffe169" stroke="#8c5422" stroke-width="1.5"/><g class="fx-pop-1"><circle cx="42" cy="24" r="9" fill="#ffd166" stroke="#c9931c" stroke-width="2"/><text x="42" y="28" text-anchor="middle" font-size="10" font-weight="900" fill="#9a6b07">G</text></g><g class="fx-pop-2"><circle cx="62" cy="14" r="10" fill="#ffe169" stroke="#c9931c" stroke-width="2"/><text x="62" y="18" text-anchor="middle" font-size="11" font-weight="900" fill="#9a6b07">G</text></g><g class="fx-pop-3"><circle cx="80" cy="26" r="8" fill="#ffd166" stroke="#c9931c" stroke-width="2"/><text x="80" y="30" text-anchor="middle" font-size="9" font-weight="900" fill="#9a6b07">G</text></g></svg>`,
+      spend: `<svg class="fx-svg fx-spend" viewBox="0 0 120 90"><circle cx="60" cy="48" r="24" fill="#f3ebf8" stroke="#c7b2d6" stroke-width="2"/><path d="M22 42 Q34 28 44 42" fill="none" stroke="#a6b9d9" stroke-width="3" stroke-linecap="round"/><path d="M76 42 Q86 28 98 42" fill="none" stroke="#a6b9d9" stroke-width="3" stroke-linecap="round"/><g class="fx-float"><circle cx="60" cy="48" r="14" fill="#ffe169" stroke="#c9931c" stroke-width="2"/><text x="60" y="53" text-anchor="middle" font-size="14" font-weight="900" fill="#9a6b07">G</text></g><path d="M60 18 L60 8 M48 22 L42 13 M72 22 L78 13" stroke="#d58aa6" stroke-width="2.5" stroke-linecap="round"/></svg>`,
+      heart: `<svg class="fx-svg fx-heart" viewBox="0 0 120 90"><g class="fx-pulse"><path d="M60 72 C34 56 26 36 37 25 C46 16 57 22 60 30 C63 22 74 16 83 25 C94 36 86 56 60 72 Z" fill="#ff8fab" stroke="#d85c80" stroke-width="2.5"/></g><g class="fx-float"><path d="M26 32 C20 28 19 21 23 18 C26 16 29 19 30 22 C31 19 34 16 37 18 C41 21 40 28 34 32 Z" fill="#ffb3c6"/><circle cx="92" cy="24" r="4" fill="#ffe169"/><circle cx="96" cy="56" r="3" fill="#ffb3c6"/></g></svg>`,
+      skill: `<svg class="fx-svg fx-skill" viewBox="0 0 120 90"><g class="fx-spin-slow" style="transform-origin:60px 42px"><circle cx="60" cy="42" r="28" fill="none" stroke="#9dd6f5" stroke-width="2.5" stroke-dasharray="6 6"/></g><path d="M60 18 C46 18 38 28 40 40 C41 48 48 52 49 60 L71 60 C72 52 79 48 80 40 C82 28 74 18 60 18 Z" fill="#fff3b0" stroke="#e0a92b" stroke-width="2.5"/><rect x="50" y="61" width="20" height="7" rx="3" fill="#90a4ae"/><rect x="53" y="69" width="14" height="5" rx="2.5" fill="#78909c"/><polygon class="fx-pop-2" points="28,26 31,32 37,33 32,37 33,43 28,40 23,43 24,37 19,33 25,32" fill="#ffd166"/><polygon class="fx-pop-3" points="94,24 96,29 101,30 97,33 98,38 94,35 90,38 91,33 87,30 92,29" fill="#7ecbf7"/></svg>`,
+      luck: `<svg class="fx-svg fx-luck" viewBox="0 0 120 90"><g class="fx-sway" style="transform-origin:60px 76px"><path d="M60 76 Q58 58 60 44" stroke="#4f9d57" stroke-width="4" fill="none" stroke-linecap="round"/><circle cx="50" cy="36" r="12" fill="#81c784" stroke="#4f9d57" stroke-width="2"/><circle cx="70" cy="36" r="12" fill="#81c784" stroke="#4f9d57" stroke-width="2"/><circle cx="50" cy="54" r="12" fill="#66bb6a" stroke="#4f9d57" stroke-width="2"/><circle cx="70" cy="54" r="12" fill="#66bb6a" stroke="#4f9d57" stroke-width="2"/></g><circle class="fx-pop-1" cx="28" cy="24" r="4" fill="#ffe169"/><circle class="fx-pop-2" cx="94" cy="26" r="5" fill="#ffd1dc"/><circle class="fx-pop-3" cx="88" cy="64" r="3.5" fill="#9dd6f5"/></svg>`,
+      warp: `<svg class="fx-svg fx-warp" viewBox="0 0 120 90"><ellipse cx="60" cy="72" rx="32" ry="7" fill="#cbe8ff" opacity="0.7"/><g class="fx-ufo"><polygon points="44,44 76,44 88,72 32,72" fill="#b8f2e6" opacity="0.45"/><path d="M44 34 Q60 12 76 34 Z" fill="#a8e6ff" stroke="#5d9cec" stroke-width="2"/><ellipse cx="60" cy="38" rx="28" ry="10" fill="#e0bbf9" stroke="#8e6bb8" stroke-width="2.2"/><circle cx="44" cy="38" r="3" fill="#ffe169"/><circle cx="60" cy="40" r="3" fill="#ffe169"/><circle cx="76" cy="38" r="3" fill="#ffe169"/></g></svg>`,
+      curse: `<svg class="fx-svg fx-curse" viewBox="0 0 120 90"><circle class="fx-pulse" cx="60" cy="46" r="32" fill="#eadbf5" opacity="0.65"/><g class="fx-sway" style="transform-origin:60px 76px"><path d="M60 76 C58 60 62 46 60 32" stroke="#4e7a48" stroke-width="3.5" fill="none"/><ellipse cx="60" cy="34" rx="14" ry="7" fill="#fff" stroke="#b6a0c9"/><ellipse cx="45" cy="42" rx="13" ry="6" transform="rotate(-24 45 42)" fill="#fff" stroke="#b6a0c9"/><ellipse cx="75" cy="42" rx="13" ry="6" transform="rotate(24 75 42)" fill="#fff" stroke="#b6a0c9"/><rect x="56" y="14" width="8" height="20" rx="4" fill="#d9b26f"/></g><path class="fx-float" d="M28 28 Q34 20 40 28 T52 28" fill="none" stroke="#9b72cf" stroke-width="2.5" stroke-linecap="round"/><path class="fx-float" d="M74 22 Q80 14 86 22 T98 22" fill="none" stroke="#9b72cf" stroke-width="2.5" stroke-linecap="round"/></svg>`,
+      rest: `<svg class="fx-svg fx-rest" viewBox="0 0 120 90"><g class="fx-float"><path d="M30 58 Q30 42 46 42 Q54 28 70 34 Q86 32 90 48 Q98 50 96 60 L30 60 Z" fill="#e8f4fc" stroke="#8fb8d6" stroke-width="2.2"/><circle cx="52" cy="50" r="2" fill="#5e7e99"/><circle cx="70" cy="50" r="2" fill="#5e7e99"/><path d="M58 55 Q61 57 64 55" stroke="#5e7e99" stroke-width="2" fill="none" stroke-linecap="round"/></g><text class="fx-pop-1" x="80" y="28" font-size="14" font-weight="900" fill="#7b9eb8">Z</text><text class="fx-pop-2" x="92" y="18" font-size="11" font-weight="900" fill="#9fb9ce">z</text></svg>`,
+      dice: `<svg class="fx-svg fx-dice" viewBox="0 0 120 90"><g class="fx-pop-2" style="transform-origin:60px 46px"><rect x="36" y="22" width="48" height="48" rx="12" fill="#fffdf7" stroke="#bd829a" stroke-width="3" transform="rotate(-10 60 46)"/><circle cx="48" cy="36" r="4" fill="#bd829a"/><circle cx="60" cy="46" r="4.5" fill="#e0566b"/><circle cx="72" cy="56" r="4" fill="#bd829a"/></g><circle class="fx-pop-1" cx="24" cy="24" r="4" fill="#ffe169"/><circle class="fx-pop-3" cx="96" cy="26" r="4.5" fill="#9dd6f5"/></svg>`,
+      treasure: `<svg class="fx-svg fx-treasure" viewBox="0 0 120 90"><g class="fx-pulse"><polygon points="60,12 86,34 60,72 34,34" fill="#a8e6ff" stroke="#5a9bd4" stroke-width="2.5"/><polygon points="60,12 72,34 60,72 48,34" fill="#dff5ff"/><line x1="34" y1="34" x2="86" y2="34" stroke="#5a9bd4" stroke-width="2"/></g><circle class="fx-pop-1" cx="26" cy="28" r="4" fill="#ffe169"/><circle class="fx-pop-2" cx="94" cy="24" r="5" fill="#ffb3c6"/><circle class="fx-pop-3" cx="90" cy="62" r="4" fill="#b5ead7"/></svg>`,
+      choice: `<svg class="fx-svg fx-choice" viewBox="0 0 120 90"><g class="fx-tilt-l"><rect x="24" y="20" width="32" height="48" rx="7" fill="#ffd9e6" stroke="#c97296" stroke-width="2.2"/><text x="40" y="50" text-anchor="middle" font-size="18" font-weight="900" fill="#9c4569">A</text></g><g class="fx-tilt-r"><rect x="64" y="20" width="32" height="48" rx="7" fill="#d9f2ff" stroke="#6aa3c9" stroke-width="2.2"/><text x="80" y="50" text-anchor="middle" font-size="18" font-weight="900" fill="#3a6c8f">B</text></g></svg>`,
+      goal: `<svg class="fx-svg fx-goal" viewBox="0 0 120 90"><path d="M16 68 Q60 10 104 68" fill="none" stroke="#ffb3c6" stroke-width="8" opacity="0.7"/><path d="M22 68 Q60 18 98 68" fill="none" stroke="#ffe599" stroke-width="7" opacity="0.75"/><path d="M28 68 Q60 26 92 68" fill="none" stroke="#b5ead7" stroke-width="7" opacity="0.75"/><rect x="38" y="42" width="44" height="32" rx="4" fill="#fffdf7" stroke="#c97296" stroke-width="2"/><polygon points="40,42 48,26 56,42" fill="#f39ec0"/><polygon points="52,42 60,20 68,42" fill="#9dd6f5"/><polygon points="64,42 72,26 80,42" fill="#ffe169"/><rect x="54" y="54" width="12" height="20" rx="6" fill="#d89ab8"/></svg>`,
+      default: `<svg class="fx-svg fx-default" viewBox="0 0 120 90"><g class="fx-sway" style="transform-origin:60px 76px">${dokudamiSvg().replace('<svg class="dokudami-svg" viewBox="0 0 100 130" aria-hidden="true">', '<g transform="translate(30,8) scale(0.6)">').replace('</svg>', '</g>')}</g><circle class="fx-pop-1" cx="28" cy="24" r="3.5" fill="#ffe169"/><circle class="fx-pop-2" cx="92" cy="28" r="4" fill="#b5ead7"/></svg>`
+    };
+    el.innerHTML = svgs[k] || svgs.default;
+  }
+
   function setJobEvent(title,text,actions="") {
     if($("eventTitle"))$("eventTitle").textContent=title;
     if($("eventText"))$("eventText").textContent=text;
@@ -565,10 +1102,11 @@
     if($("missionBarText"))$("missionBarText").textContent=text;
   }
   const missionModal=$("missionModal");
-  function openMission(title,text,actionsHtml) {
+  function openMission(title,text,actionsHtml,animKind) {
     if(!missionModal){return;}
     if($("missionTitle"))$("missionTitle").textContent=title;
     if($("missionText"))$("missionText").textContent=text;
+    renderEventAnim($("jobEventAnim"), animKind || "default");
     const box=$("missionActions");
     if(box){box.innerHTML=actionsHtml||"";bindJobActions(box);}
     missionModal.hidden=false;
@@ -597,6 +1135,7 @@
     const last=jobLast();
     if($("positionText"))$("positionText").textContent=job.position===0?"START / 0":job.position===last?`GOAL / ${last}`:`マス ${job.position} / ${last}`;
     if($("progressBar"))$("progressBar").style.width=(job.position/last*100)+"%";
+    updateSoloRulePanel();
     if(window.DokudamiSave)window.DokudamiSave.onUpdate("job",{position:job.position,skip:job.skip});
   }
   const roulette=$("rouletteModal");
@@ -612,13 +1151,13 @@
   function finishJobSpace() {
     const s=jobBoardSpaces[job.position];
     const eff=s[3];
-    if(job.position===jobLast()){goalJobEvent();const g=goalTexts();openMission(g[0],g[1]);return;}
+    if(job.position===jobLast()){goalJobEvent();const g=goalTexts();openMission(g[0],g[1],"","goal");return;}
     if(eff==="roulette"){setJobEvent(s[0],s[2]);showRoulette();return;}
-    if(eff==="skip"){job.skip=true;setJobEvent(s[0],s[2]);if($("turnStatus"))$("turnStatus").textContent="ハプニング！ 次のターンは1回休み";openMission(s[0],s[2]);return;}
-    if(eff==="plusChoice"){setJobEvent(s[0],s[2]);openMission(s[0],s[2],`<button class="action-button" data-move="1" type="button">理由を言えた！ 1マスすすむ</button>`);return;}
-    if(eff==="suitChoice"){setJobEvent(s[0],s[2]);openMission(s[0],s[2],`<button class="action-button" data-move="1" type="button">はい（+1マス）</button><button class="action-button sub" data-move="-1" type="button">いいえ（-1マス）</button>`);return;}
+    if(eff==="skip"){job.skip=true;setJobEvent(s[0],s[2]);if($("turnStatus"))$("turnStatus").textContent="ハプニング！ 次のターンは1回休み";openMission(s[0],s[2],"","rest");return;}
+    if(eff==="plusChoice"){setJobEvent(s[0],s[2]);openMission(s[0],s[2],`<button class="action-button" data-move="1" type="button">理由を言えた！ 1マスすすむ</button>`,"choice");return;}
+    if(eff==="suitChoice"){setJobEvent(s[0],s[2]);openMission(s[0],s[2],`<button class="action-button" data-move="1" type="button">はい（+1マス）</button><button class="action-button sub" data-move="-1" type="button">いいえ（-1マス）</button>`,"choice");return;}
     setJobEvent(s[0],s[2]);
-    openMission(s[0],s[2]);
+    openMission(s[0],s[2],"","default");
   }
   const rollButton=$("rollButton");
   buildDice($("dice"));
@@ -635,12 +1174,19 @@
       const x=uraMode?"休んでいる間にもドクダミは育つ。次のターンから再開。":"ハプニングの余波で、このターンはお休み。次のターンから再開！";
       setJobEvent(t,x);
       if($("turnStatus"))$("turnStatus").textContent="1回休みでやり過ごした";
-      openMission(t,x);
+      openMission(t,x,"","rest");
       return;
     }
     job.busy=true;if(rollButton)rollButton.disabled=true;
     job.rolls++;
     const n=Math.floor(Math.random()*6)+1;
+    const isModalDice = diceEl === $("modalDice");
+    const modalRes = $("modalDiceResult");
+    if (isModalDice && modalRes) {
+      modalRes.textContent = "🎲 サイコロを振っています…";
+      modalRes.classList.remove("is-landed");
+      modalRes.hidden = false;
+    }
     tumbleDice(diceEl,n,()=>{
       const raw=job.position+n;
       const landed=landedPosition(raw,jobLast());
@@ -648,12 +1194,23 @@
       job.position=landed;
       updateJob();
       sproutDokudami();
-      if($("turnStatus"))$("turnStatus").textContent=bounced?`${n}が出た！ ゴールを行き過ぎて ${raw-landed}マス戻った`:`${n}マス進んだ！`;
+      if($("turnStatus"))$("turnStatus").textContent=bounced?`${n}が出た！ ゴールを行き過ぎて ${raw-landed}マス戻った`:`${n}が出た！ ${n}マス進んだ！`;
       if(after)after();
       finishJobSpace();
       job.busy=false;
       if(job.position<jobLast()&&rollButton)rollButton.disabled=false;
-    });
+    }, (rolled) => {
+      if (isModalDice && modalRes) {
+        const raw = job.position + rolled;
+        const landed = landedPosition(raw, jobLast());
+        const bounced = landed !== raw && landed < jobLast();
+        modalRes.textContent = bounced
+          ? `🎲 ${rolled} が出た！ 行き過ぎて ${raw - landed}マス戻る！`
+          : (landed === jobLast() ? `🎲 ${rolled} が出た！ ゴール！🏁` : `🎲 ${rolled} が出た！ → ${rolled}マスすすむ！`);
+        modalRes.classList.add("is-landed");
+        modalRes.hidden = false;
+      }
+    }, isModalDice ? 10 : 0);
   }
   if(rollButton)rollButton.addEventListener("click",()=>rollJobWith($("dice"),null));
   const spinButton=$("spinButton");
@@ -690,8 +1247,7 @@
     const pc=document.querySelector(".player-count");if(pc)pc.innerHTML="<span class=\"leaf-dot\"></span> ドクダミ満開";
     setJobEvent("スタート！（裏）","ここは現実のドクダミ畑。サイコロを振って進もう。");
   }
-  const resetButton=$("resetButton");
-  if(resetButton)resetButton.addEventListener("click",()=>{
+  function performJobReset() {
     if(roomActive()){if($("turnStatus"))$("turnStatus").textContent="部屋モード中は最初からにはできないよ";return;}
     if(job.busy)return;
     job.position=0;job.skip=false;job.rolls=0;updateJob();
@@ -703,30 +1259,127 @@
     else{setJobEvent("スタート！","サイコロを振って、ドクダミロードを進もう。");}
     if(rollButton)rollButton.disabled=false;
     if(roulette)roulette.hidden=true;
+  }
+  const resetButton=$("resetButton");
+  if(resetButton)resetButton.addEventListener("click",()=>{
+    if(roomActive()){if($("turnStatus"))$("turnStatus").textContent="部屋モード中は最初からにはできないよ";return;}
+    if(job.busy)return;
+    const rc=$("resetConfirmModal");
+    if(rc){ pendingResetKind="job"; rc.hidden=false; }
+    else performJobReset();
   });
-  updateJob();
+  if ($("jobBoard")) updateJob();
 
   const lifeButton=$("lifeRollButton");
+  const lifeQuickRollBtn=$("lifeQuickRollBtn");
   buildDice($("lifeDice"));
   buildDice($("lifeModalDice"));
   const lifeModal=$("lifeMissionModal");
   // モーダルの状態："info"（閉じるだけ）／"choice"（2択待ち）／"dice"（条件サイコロ待ち）
   // ／"again"（もう1回振れるマス。閉じても手番は終わらない）
   let lifeModalMode="info";
-  function openLifeMission(title,text) {
+  function syncLifeRollButtons(disabled) {
+    if(lifeButton)lifeButton.disabled=disabled;
+    if(lifeQuickRollBtn)lifeQuickRollBtn.disabled=disabled;
+  }
+  function inferLifeAnimKind(space) {
+    if(!space)return "default";
+    if(space.anim)return space.anim;
+    if(space.treasure)return "treasure";
+    if(space.choice)return "choice";
+    if(space.dice||space.again)return "dice";
+    if(space.rest)return "rest";
+    if(typeof space.move==="number")return space.move>0?"warp":"curse";
+    if(space.fx){
+      if(space.fx.g>0)return "coin";
+      if(space.fx.g<0||typeof space.fx.gSet==="number")return "spend";
+      if(space.fx.happy>0)return "heart";
+      if(space.fx.skill>0)return "skill";
+      if(space.fx.luck>0)return "luck";
+    }
+    return "default";
+  }
+  function grantTreasure(id) {
+    const tr=LIFE_TREASURE_MAP[id];
+    if(!tr)return "";
+    if(!Array.isArray(life.treasures))life.treasures=[];
+    if(life.treasures.includes(id)){
+      const bonus=applyLifeFx({g:300});
+      return `お宝「${tr.icon} ${tr.name}」は持っていたためボーナス（${bonus.join("／")}）`;
+    }
+    life.treasures.push(id);
+    const fxNotes=applyLifeFx(tr.fx);
+    return `お宝「${tr.icon} ${tr.name}」を手に入れた！`+(fxNotes.length?`（${fxNotes.join("／")}）`:"");
+  }
+  let lastLifeRollSummary = "";
+  let pendingResetKind = "";
+  function openLifeMission(title,text,animKind) {
     if(!lifeModal)return;
+    const sumEl = $("lifeMissionRollSummary");
+    if (sumEl) {
+      sumEl.hidden = !lastLifeRollSummary;
+      if (lastLifeRollSummary) sumEl.textContent = lastLifeRollSummary;
+    }
     if($("lifeMissionTitle"))$("lifeMissionTitle").textContent=title;
     if($("lifeMissionText"))$("lifeMissionText").textContent=text;
+    renderEventAnim($("lifeEventAnim"), animKind||"default");
     lifeModal.hidden=false;
   }
   function setLifeActionsEmpty(){const box=$("lifeMissionActions");if(box)box.innerHTML="";}
   function showLifeClose(show){const b=$("closeLifeMission");if(b)b.style.display=show?"":"none";}
   function hideLifeModalDice(){const st=$("lifeModalDiceStage");if(st)st.hidden=true;}
-  function setLifeEvent(title,text){
+  const lifeRecentEvents = [];
+  let recentLogExpanded = false;
+  function pushLifeRecentEvent(icon, title, detail) {
+    lifeRecentEvents.unshift({ icon: icon || "✨", title: title || "", detail: detail || "" });
+    if (lifeRecentEvents.length > 6) lifeRecentEvents.length = 6;
+    renderLifeRecentEvents();
+  }
+  function renderLifeRecentEvents() {
+    const list = $("lifeRecentLog");
+    if (!list) return;
+    list.innerHTML = "";
+    const toggleBtn = $("toggleRecentLogBtn");
+    if (toggleBtn) {
+      toggleBtn.hidden = lifeRecentEvents.length <= 2;
+      toggleBtn.textContent = recentLogExpanded ? "とじる" : "もっと見る >";
+    }
+    if (!lifeRecentEvents.length) {
+      const li = document.createElement("li");
+      li.className = "recent-log-empty";
+      li.textContent = "サイコロを振るとここに出来事がたまるよ";
+      list.appendChild(li);
+      return;
+    }
+    const visible = recentLogExpanded ? lifeRecentEvents : lifeRecentEvents.slice(0, 2);
+    visible.forEach((ev) => {
+      const li = document.createElement("li");
+      li.className = "recent-log-item";
+      const ic = document.createElement("span");
+      ic.className = "recent-log-icon";
+      ic.textContent = ev.icon;
+      const body = document.createElement("div");
+      body.className = "recent-log-body";
+      const st = document.createElement("strong");
+      st.textContent = ev.title;
+      const p = document.createElement("span");
+      p.textContent = ev.detail;
+      body.appendChild(st);
+      if (ev.detail) body.appendChild(p);
+      li.appendChild(ic);
+      li.appendChild(body);
+      list.appendChild(li);
+    });
+  }
+  function setLifeEvent(title,text,iconOpt){
     if($("lifeEventTitle"))$("lifeEventTitle").textContent=title;
     if($("lifeEventText"))$("lifeEventText").textContent=text;
     if($("lifeMissionBarTitle"))$("lifeMissionBarTitle").textContent=title;
     if($("lifeMissionBarText"))$("lifeMissionBarText").textContent=text;
+    if(iconOpt!==false){
+      const sp=lifeSpacesNow()[life.position];
+      pushLifeRecentEvent(typeof iconOpt==="string"?iconOpt:(sp?sp.icon:"✨"), title, text);
+    }
   }
   function closeLifeMissionModal() {
     // 選択・条件サイコロが未解決の間は閉じない（結果が確定してから手番を終える）
@@ -736,11 +1389,11 @@
     if(lifeModalMode==="again"){
       // 「もう1回振る」マスでは手番は終わらないので move は送らず、ボタンを戻すだけ
       lifeModalMode="info";
-      if(lifeButton)lifeButton.disabled=life.position>=lifeLast();
+      syncLifeRollButtons(life.position>=lifeLast());
       refreshRoomGate();
       return;
     }
-    if(lifeButton)lifeButton.disabled=life.position>=lifeLast();
+    syncLifeRollButtons(life.position>=lifeLast());
     endLifeRoomTurn();
     refreshRoomGate();
   }
@@ -750,14 +1403,27 @@
     const space=lifeSpacesNow()[life.position];
     if(!space)return;
     if(life.position===last){
-      const t="ゴール！自分らしい人生を楽しもう！";
+      const bCount=(life.buildings||[]).length;
+      const tCount=(life.treasures||[]).length;
+      const asset=calcLifeAsset(life.stats,life.buildings,life.treasures);
+      const extra=(bCount||tCount)?`（総資産 ${fmtNum(asset)}G ／ 🏛️建物${bCount}・💎お宝${tCount}）`:"";
+      const t="ゴール！自分らしい人生を楽しもう！"+extra;
       setLifeEvent(space.name,t);
+      if($("lifeGuideText"))$("lifeGuideText").textContent="ゴールおめでとう！これまでの歩みとマイタウンを振り返ろう✨";
       lifeModalMode="info";setLifeActionsEmpty();showLifeClose(true);
-      openLifeMission(space.name,t);
+      openLifeMission(space.name,t,"goal");
       return;
     }
     const notes=[];
     if(space.fx)notes.push.apply(notes,applyLifeFx(space.fx));
+    if(space.treasure){
+      const trNote=grantTreasure(space.treasure);
+      if(trNote)notes.push(trNote);
+    }
+    if(space.synergy&&Array.isArray(life.buildings)&&life.buildings.includes(space.synergy.building)){
+      const synNotes=applyLifeFx(space.synergy.fx);
+      notes.push(space.synergy.note+(synNotes.length?"（"+synNotes.join("／")+"）":""));
+    }
     if(typeof space.move==="number"){
       // 移動先のマスの効果は連鎖しない（効果は止まったマス1回だけ）
       life.position=Math.max(0,landedPosition(life.position+space.move,last));
@@ -768,21 +1434,23 @@
     let text=space.text;
     if(notes.length)text=text+"（"+notes.join("／")+"）";
     setLifeEvent(space.name,text);
+    if($("lifeGuideText"))$("lifeGuideText").textContent=`「${space.name}」に到着！ ${notes.length?notes[0]:"どんな展開になるかな？"}`;
     updateLife();
-    if(space.choice){openLifeChoice(space);return;}
-    if(space.dice){openLifeDiceEvent(space);return;}
+    const animKind=inferLifeAnimKind(space);
+    if(space.choice){openLifeChoice(space,animKind);return;}
+    if(space.dice){openLifeDiceEvent(space,animKind);return;}
     if(space.again){
       lifeModalMode="again";setLifeActionsEmpty();showLifeClose(true);
-      openLifeMission(space.name,text+" もう1回サイコロを振れるよ！");
+      openLifeMission(space.name,text+" もう1回サイコロを振れるよ！",animKind);
       return;
     }
     lifeModalMode="info";setLifeActionsEmpty();showLifeClose(true);
-    openLifeMission(space.name,text);
+    openLifeMission(space.name,text,life.position===last?"goal":animKind);
   }
-  function openLifeChoice(space) {
+  function openLifeChoice(space,animKind) {
     lifeModalMode="choice";
     setLifeActionsEmpty();
-    openLifeMission(space.name,space.text);
+    openLifeMission(space.name,space.text,animKind||inferLifeAnimKind(space));
     showLifeClose(false);
     const box=$("lifeMissionActions");
     if(!box)return;
@@ -797,6 +1465,9 @@
         const t=(ch.result||"")+(notes.length?"（"+notes.join("／")+"）":"");
         setLifeEvent(space.name,t);
         if($("lifeMissionText"))$("lifeMissionText").textContent=t;
+        if($("lifeGuideText"))$("lifeGuideText").textContent=t;
+        const fx=ch.fx||{};
+        renderEventAnim($("lifeEventAnim"),fx.g>0?"coin":(fx.gSet===0||fx.g<0?"spend":(fx.happy>0?"heart":(fx.skill>0?"skill":(fx.luck>0?"luck":"default")))));
         setLifeActionsEmpty();
         showLifeClose(true);
         lifeModalMode="info";
@@ -804,10 +1475,10 @@
       box.appendChild(btn);
     });
   }
-  function openLifeDiceEvent(space) {
+  function openLifeDiceEvent(space,animKind) {
     lifeModalMode="dice";
     setLifeActionsEmpty();
-    openLifeMission(space.name,space.text);
+    openLifeMission(space.name,space.text,animKind||inferLifeAnimKind(space));
     showLifeClose(false);
     const stage=$("lifeModalDiceStage");
     if(stage)stage.hidden=false;
@@ -828,6 +1499,8 @@
         const t=(win?space.dice.winText:space.dice.loseText)+"（"+n+"が出た"+(notes.length?"／"+notes.join("／"):"")+"）";
         setLifeEvent(space.name,t);
         if($("lifeMissionText"))$("lifeMissionText").textContent=t;
+        if($("lifeGuideText"))$("lifeGuideText").textContent=t;
+        renderEventAnim($("lifeEventAnim"),win?"coin":"spend");
         setLifeActionsEmpty();
         showLifeClose(true);
         lifeModalMode="info";
@@ -838,7 +1511,7 @@
   if($("closeLifeMission"))$("closeLifeMission").addEventListener("click",closeLifeMissionModal);
   if(lifeModal)lifeModal.addEventListener("click",(e)=>{if(e.target===lifeModal)closeLifeMissionModal();});
   function lifeRenderSpaces(){
-    return lifeSpacesNow().map((s)=>[s.name,s.icon,s.text,(s.fx||s.choice||s.dice||typeof s.move==="number"||s.rest||s.again)?"fx":""]);
+    return lifeSpacesNow().map((s)=>[s.name,s.icon,s.text,(s.fx||s.choice||s.dice||s.treasure||typeof s.move==="number"||s.rest||s.again)?"fx":""]);
   }
   function updateLifeStatsPanel(){
     const panel=$("lifeStatsPanel");
@@ -849,7 +1522,313 @@
     if($("statHappy"))$("statHappy").textContent=life.stats.happy;
     if($("statSkill"))$("statSkill").textContent=life.stats.skill;
     if($("statLuck"))$("statLuck").textContent=life.stats.luck;
+    if($("sideStatG"))$("sideStatG").textContent=fmtNum(life.stats.g)+" G";
+    if($("sideStatHappy"))$("sideStatHappy").textContent=life.stats.happy;
+    if($("sideStatSkill"))$("sideStatSkill").textContent=life.stats.skill;
+    if($("sideStatLuck"))$("sideStatLuck").textContent=life.stats.luck;
   }
+  function canShopLifeNow(){
+    const v=roomView();
+    return !life.busy&&(!roomActive()||roomMyTurn())&&!(v&&v.game_over);
+  }
+  function fxSummaryText(fx){
+    if(!fx)return "";
+    const parts=[];
+    if(fx.happy)parts.push(`❤️+${fx.happy}`);
+    if(fx.skill)parts.push(`⭐+${fx.skill}`);
+    if(fx.luck)parts.push(`🍀+${fx.luck}`);
+    if(fx.g)parts.push(`💰${fx.g>0?"+":""}${fmtNum(fx.g)}G`);
+    return parts.join(" / ");
+  }
+  function updateCollectionUI(){
+    const bList=Array.isArray(life.buildings)?life.buildings:[];
+    const tList=Array.isArray(life.treasures)?life.treasures:[];
+    const total=bList.length+tList.length;
+    const maxItems=LIFE_BUILDINGS.length+LIFE_TREASURES.length;
+    if($("collectionCountBadge"))$("collectionCountBadge").textContent=String(total);
+    if($("lifeAssetText"))$("lifeAssetText").textContent="総資産 "+fmtNum(calcLifeAsset(life.stats,bList,tList))+" G";
+    if($("colBuildingCount"))$("colBuildingCount").textContent=`${bList.length}/${LIFE_BUILDINGS.length}`;
+    if($("colTreasureCount"))$("colTreasureCount").textContent=`${tList.length}/${LIFE_TREASURES.length}`;
+    if($("colTotalCount"))$("colTotalCount").textContent=`${total}個`;
+    if($("colProgressPct"))$("colProgressPct").textContent=`${Math.round((total/maxItems)*100)}%`;
+    const sum=$("collectionSummary");
+    if(sum){
+      if(total===0){
+        sum.textContent="まだお宝や建物はないよ。貯まったお金で建ててみよう！";
+      }else{
+        const bIcons=bList.map((id)=>LIFE_BUILDING_MAP[id]?LIFE_BUILDING_MAP[id].icon:"").join(" ");
+        const tIcons=tList.map((id)=>LIFE_TREASURE_MAP[id]?LIFE_TREASURE_MAP[id].icon:"").join(" ");
+        const pieces=[];
+        if(bList.length)pieces.push(`🏛️ 建物 ${bList.length}/${LIFE_BUILDINGS.length}（${bIcons}）`);
+        if(tList.length)pieces.push(`💎 お宝 ${tList.length}/${LIFE_TREASURES.length}（${tIcons}）`);
+        sum.textContent=pieces.join(" ・ ");
+      }
+    }
+  }
+  function playBuildChime() {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      const ctx = new AC();
+      const notes = [523.25, 659.25, 783.99, 1046.5];
+      notes.forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "triangle";
+        osc.frequency.value = freq;
+        const t0 = ctx.currentTime + i * 0.08;
+        gain.gain.setValueAtTime(0.001, t0);
+        gain.gain.exponentialRampToValueAtTime(0.09, t0 + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.28);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(t0);
+        osc.stop(t0 + 0.3);
+      });
+    } catch (e) {}
+  }
+  function triggerBuildingConstructionFx(item) {
+    const pos = lifeBuildingPercentPos(item.id);
+    const world = $("lifeWorldPanel");
+    if (world && typeof world.scrollIntoView === "function") {
+      world.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+    const vp = $("lifeMapViewport");
+    if (vp && typeof vp.scrollTo === "function" && vp.scrollWidth > vp.clientWidth) {
+      const tx = Math.max(0, (pos.xPct / 100) * vp.scrollWidth - vp.clientWidth / 2);
+      const ty = Math.max(0, (pos.yPct / 100) * vp.scrollHeight - vp.clientHeight / 2);
+      vp.scrollTo({ left: tx, top: ty, behavior: "smooth" });
+    }
+    const layer = $("lifeBuildFxLayer");
+    if (!layer) return;
+    layer.innerHTML = "";
+    const fx = document.createElement("div");
+    fx.className = "build-fx-burst";
+    fx.style.left = pos.xPct.toFixed(2) + "%";
+    fx.style.top = pos.yPct.toFixed(2) + "%";
+    fx.innerHTML = `<span class="build-fx-ring"></span><span class="build-fx-hammer" aria-hidden="true">🔨</span><span class="build-fx-icon" aria-hidden="true">${item.icon}</span><span class="build-fx-label">✨ ${item.name} 完成！</span>`;
+    layer.appendChild(fx);
+    playBuildChime();
+    setTimeout(() => {
+      if (fx.parentNode) fx.parentNode.removeChild(fx);
+    }, 2400);
+  }
+  function renderTownModal(){
+    const gEl=$("townModalG");
+    const aEl=$("townModalAsset");
+    const bList=Array.isArray(life.buildings)?life.buildings:[];
+    const tList=Array.isArray(life.treasures)?life.treasures:[];
+    if(gEl)gEl.textContent=fmtNum(life.stats.g)+" G";
+    if(aEl)aEl.textContent=fmtNum(calcLifeAsset(life.stats,bList,tList))+" G";
+    const canShop=canShopLifeNow();
+    const buildPanel=$("townBuildPanel");
+    if(buildPanel){
+      buildPanel.innerHTML=LIFE_BUILDINGS.map((b)=>{
+        const owned=bList.includes(b.id);
+        const afford=life.stats.g>=b.cost;
+        const action=owned
+          ? `<span class="town-owned-badge">建築済み ✓</span>`
+          : `<button class="action-button town-buy-btn" type="button" data-town-kind="building" data-town-id="${b.id}" ${(!canShop||!afford)?"disabled":""}>${fmtNum(b.cost)} G で建てる</button>`;
+        return `<article class="town-item-card${owned?" owned":""}"><div class="town-item-icon">${b.icon}</div><div class="town-item-body"><h3>${b.name}</h3><p>${b.desc}</p><div class="town-item-meta"><span>${fxSummaryText(b.fx)}</span><span>資産価値 ${fmtNum(b.value)}G</span></div></div><div class="town-item-act">${action}</div></article>`;
+      }).join("");
+    }
+    const trPanel=$("townTreasurePanel");
+    if(trPanel){
+      trPanel.innerHTML=LIFE_TREASURES.map((tr)=>{
+        const owned=tList.includes(tr.id);
+        const afford=life.stats.g>=tr.cost;
+        const action=owned
+          ? `<span class="town-owned-badge">獲得済み ✓</span>`
+          : `<button class="action-button town-buy-btn" type="button" data-town-kind="treasure" data-town-id="${tr.id}" ${(!canShop||!afford)?"disabled":""}>${fmtNum(tr.cost)} G で手に入れる</button>`;
+        return `<article class="town-item-card${owned?" owned":""}"><div class="town-item-icon">${tr.icon}</div><div class="town-item-body"><h3>${tr.name}</h3><p>${tr.desc}</p><div class="town-item-meta"><span>${fxSummaryText(tr.fx)}</span><span>資産価値 ${fmtNum(tr.value)}G</span></div></div><div class="town-item-act">${action}</div></article>`;
+      }).join("");
+    }
+    document.querySelectorAll(".town-buy-btn").forEach((btn)=>{
+      btn.addEventListener("click",()=>{
+        buyTownItem(btn.getAttribute("data-town-kind"),btn.getAttribute("data-town-id"));
+      });
+    });
+  }
+  function buyTownItem(kind,id){
+    if(!canShopLifeNow())return;
+    const isB=kind==="building";
+    const item=isB?LIFE_BUILDING_MAP[id]:LIFE_TREASURE_MAP[id];
+    if(!item)return;
+    const arr=isB?(life.buildings=Array.isArray(life.buildings)?life.buildings:[]):(life.treasures=Array.isArray(life.treasures)?life.treasures:[]);
+    if(arr.includes(id)||life.stats.g<item.cost)return;
+    life.stats=clampLifeStats(Object.assign({},life.stats,{g:life.stats.g-item.cost}));
+    arr.push(id);
+    applyLifeFx(item.fx);
+    if(isB)recentBuiltId=id;
+    updateLife();
+    renderTownModal();
+    const msg=`「${item.icon} ${item.name}」を手に入れた！`+(isB?"マップに建物が建ったよ✨":"図鑑に登録されたよ✨");
+    if($("lifeGuideText"))$("lifeGuideText").textContent=msg;
+    if($("lifeTurnStatus"))$("lifeTurnStatus").textContent=msg;
+    if(isB){
+      const tm=$("townModal");
+      if(tm)tm.hidden=true;
+      renderLifeScenery(id);
+      triggerBuildingConstructionFx(item);
+    }
+  }
+  (function initTownModal(){
+    const tm=$("townModal");
+    if(!tm)return;
+    const openFn=()=>{
+      renderTownModal();
+      tm.hidden=false;
+    };
+    const closeFn=()=>{tm.hidden=true;};
+    if($("openTownBtn"))$("openTownBtn").addEventListener("click",openFn);
+    if($("openTownSideBtn"))$("openTownSideBtn").addEventListener("click",openFn);
+    if($("closeTownModal"))$("closeTownModal").addEventListener("click",closeFn);
+    tm.addEventListener("click",(e)=>{if(e.target===tm)closeFn();});
+    document.addEventListener("keydown",(e)=>{if(e.key==="Escape"&&!tm.hidden)closeFn();});
+    document.querySelectorAll(".town-tab-btn").forEach((b)=>{
+      b.addEventListener("click",()=>{
+        const isTr=b.getAttribute("data-town-tab")==="treasure";
+        if($("townBuildPanel"))$("townBuildPanel").hidden=isTr;
+        if($("townTreasurePanel"))$("townTreasurePanel").hidden=!isTr;
+        document.querySelectorAll(".town-tab-btn").forEach((tb)=>{
+          const on=tb===b;
+          tb.classList.toggle("selected",on);
+          tb.setAttribute("aria-selected",on?"true":"false");
+        });
+      });
+    });
+  })();
+  function scrollLifeCurrentIntoView(forceFollow){
+    const viewport=$("lifeMapViewport");
+    const board=$("lifeBoard");
+    if(!viewport||!board)return;
+    if(forceFollow && !viewport.classList.contains("is-zoomed")){
+      viewport.classList.add("is-zoomed");
+      const zoomBtn=$("lifeMapZoomBtn");
+      if(zoomBtn){
+        zoomBtn.setAttribute("aria-pressed","true");
+        const span=zoomBtn.querySelector?zoomBtn.querySelector("span"):null;
+        if(span)span.textContent="全体を見る";
+      }
+      if(typeof drawRoute==="function")drawRoute(board);
+    }
+    if(!viewport.classList.contains("is-zoomed"))return;
+    const spaces=lifeSpacesNow();
+    const isLifeWave=spaces.length>10;
+    if(isLifeWave && typeof viewport.scrollTo==="function" && viewport.scrollWidth>viewport.clientWidth){
+      const pts=lifeFreePath(spaces.length);
+      const pt=pts[Math.max(0,Math.min(pts.length-1,life.position))];
+      if(pt){
+        const tx=Math.max(0,(pt.x/100)*viewport.scrollWidth - viewport.clientWidth/2);
+        const ty=Math.max(0,(pt.y/100)*viewport.scrollHeight - viewport.clientHeight/2);
+        viewport.scrollTo({left:tx,top:ty,behavior:"smooth"});
+        return;
+      }
+    }
+    const curCell=board.querySelector?board.querySelector(".current-cell"):null;
+    if(curCell&&typeof curCell.scrollIntoView==="function"){
+      curCell.scrollIntoView({behavior:"smooth",block:"center",inline:"center"});
+    }
+  }
+  (function initLifeWorldControls(){
+    const zoomBtn=$("lifeMapZoomBtn");
+    const centerBtn=$("lifeCenterMeBtn");
+    const viewport=$("lifeMapViewport");
+    if(zoomBtn&&viewport){
+      zoomBtn.addEventListener("click",()=>{
+        const on=viewport.classList.toggle("is-zoomed");
+        zoomBtn.setAttribute("aria-pressed",on?"true":"false");
+        const span=zoomBtn.querySelector?zoomBtn.querySelector("span"):null;
+        if(span)span.textContent=on?"全体を見る":"追従サイズに戻す";
+        requestAnimationFrame(()=>{
+          drawRoute($("lifeBoard"));
+          if(on)scrollLifeCurrentIntoView();
+        });
+      });
+    }
+    if(centerBtn){
+      centerBtn.addEventListener("click",()=>scrollLifeCurrentIntoView(true));
+    }
+    if(viewport){
+      let dragging=false, moved=false, sx=0, sy=0, sl=0, st=0;
+      viewport.addEventListener("mousedown",(e)=>{
+        if(!viewport.classList.contains("is-zoomed"))return;
+        if(e.target&&e.target.closest&&e.target.closest(".board-cell,.space-detail-popover"))return;
+        dragging=true; moved=false; sx=e.clientX||0; sy=e.clientY||0; sl=viewport.scrollLeft||0; st=viewport.scrollTop||0;
+        if(viewport.classList)viewport.classList.add("is-panning");
+      });
+      if(typeof window!=="undefined"&&window.addEventListener){
+        window.addEventListener("mousemove",(e)=>{
+          if(!dragging)return;
+          const dx=(e.clientX||0)-sx, dy=(e.clientY||0)-sy;
+          if(Math.abs(dx)>4||Math.abs(dy)>4)moved=true;
+          viewport.scrollLeft=sl-dx;
+          viewport.scrollTop=st-dy;
+        });
+        window.addEventListener("mouseup",()=>{
+          if(!dragging)return;
+          dragging=false;
+          if(viewport.classList)viewport.classList.remove("is-panning");
+          if(moved)setTimeout(()=>{moved=false;},40);
+        });
+      }
+      viewport.addEventListener("click",(e)=>{
+        if(moved)return;
+        const pop=$("spaceDetailPopover");
+        if(pop&&!pop.hidden&&e.target&&!(pop.contains&&pop.contains(e.target))){
+          closeSpaceDetail();
+        }
+      });
+    }
+    const statusBtn=$("navStatusBtn");
+    const statusCard=$("lifeSideStatusCard");
+    const panel=$("lifeControlPanel");
+    if(statusBtn&&(statusCard||panel)){
+      statusBtn.addEventListener("click",()=>{
+        const target=statusCard||panel;
+        if(target&&target.scrollIntoView)target.scrollIntoView({behavior:"smooth",block:"start"});
+      });
+    }
+    const mapBtn=$("navMapBtn");
+    const world=$("lifeWorldPanel");
+    if(mapBtn&&world){
+      mapBtn.addEventListener("click",()=>{
+        if(world.scrollIntoView)world.scrollIntoView({behavior:"smooth",block:"start"});
+      });
+    }
+    const toggleRecentBtn=$("toggleRecentLogBtn");
+    if(toggleRecentBtn){
+      toggleRecentBtn.addEventListener("click",()=>{
+        recentLogExpanded=!recentLogExpanded;
+        renderLifeRecentEvents();
+      });
+    }
+    if($("closeSpaceDetail"))$("closeSpaceDetail").addEventListener("click",closeSpaceDetail);
+    const settingsModal=$("lifeSettingsModal");
+    if($("navSettingsBtn")&&settingsModal){
+      $("navSettingsBtn").addEventListener("click",()=>{
+        updateLifeSizePanel();
+        updateSoloRulePanel();
+        if($("lifeSettingsRoomNote"))$("lifeSettingsRoomNote").hidden=!roomActive();
+        if($("settingsResetBtn"))$("settingsResetBtn").hidden=roomActive();
+        settingsModal.hidden=false;
+      });
+    }
+    if($("closeLifeSettings")&&settingsModal)$("closeLifeSettings").addEventListener("click",()=>{settingsModal.hidden=true;});
+    if(settingsModal)settingsModal.addEventListener("click",(e)=>{if(e.target===settingsModal)settingsModal.hidden=true;});
+    if($("settingsResetBtn")){
+      $("settingsResetBtn").addEventListener("click",()=>{
+        if(settingsModal)settingsModal.hidden=true;
+        if($("lifeResetButton"))$("lifeResetButton").click();
+      });
+    }
+    document.addEventListener("keydown",(e)=>{
+      if(e.key==="Escape"){
+        closeSpaceDetail();
+        if(settingsModal&&!settingsModal.hidden)settingsModal.hidden=true;
+      }
+    });
+  })();
   function updateLifeSizePanel(){
     const panel=$("lifeSizePanel");
     if(!panel)return;
@@ -860,6 +1839,30 @@
       b.classList.toggle("selected",on);
       b.setAttribute("aria-pressed",on?"true":"false");
     });
+  }
+  function updateSoloRulePanel(){
+    const goal=soloGoalRule();
+    const panel=$("soloRulePanel");
+    if(panel)panel.hidden=roomActive();
+    document.querySelectorAll(".solo-goal-btn").forEach((b)=>{
+      const on=b.getAttribute("data-solo-goal")===goal;
+      b.classList.toggle("selected",on);
+      b.setAttribute("aria-pressed",on?"true":"false");
+    });
+  }
+  function updateNextGoalText(last){
+    const el=$("lifeNextGoalText");
+    if(!el)return;
+    const pos=life.position;
+    if(pos>=last){
+      el.textContent="🎉 ゴール達成！マイタウンやお宝コレクションもチェックしよう！";
+      return;
+    }
+    const pct=pos/last;
+    if(pct<0.22)el.textContent="まずは「のんびり森の生活」＆「魔法の国」を目指そう！";
+    else if(pct<0.45)el.textContent="宇宙のバグ領域を抜けて、キラキラ商店街を目指そう！";
+    else if(pct<0.72)el.textContent="夢の島から海のリゾートへ！お宝や建物も集めよう";
+    else el.textContent=`伝説の洞窟を通って GOAL まであと ${last-pos} マス！`;
   }
   function updateLife(){
     const size=lifeBoardSize();
@@ -874,9 +1877,19 @@
     const last=lifeLast();
     if($("lifePositionText"))$("lifePositionText").textContent=life.position===0?"START / 0":life.position===last?`GOAL / ${last}`:`マス ${life.position} / ${last}`;
     if($("lifeProgressBar"))$("lifeProgressBar").style.width=(life.position/last*100)+"%";
+    const cur=lifeSpacesNow()[life.position];
+    if($("lifeCurrentIcon")&&cur)$("lifeCurrentIcon").textContent=cur.icon||"🌱";
+    if($("lifeCurrentName")&&cur)$("lifeCurrentName").textContent=cur.name||"START";
+    if(!roomActive())syncLifeRollButtons(life.busy||life.position>=last);
     updateLifeStatsPanel();
+    updateCollectionUI();
     updateLifeSizePanel();
-    if(window.DokudamiSave)window.DokudamiSave.onUpdate("life",{position:life.position,rolls:life.rolls,skip:life.skip,stats:life.stats});
+    updateSoloRulePanel();
+    updateNextGoalText(last);
+    renderLifeRecentEvents();
+    updateTurnSpotlight(roomView());
+    scrollLifeCurrentIntoView();
+    if(window.DokudamiSave)window.DokudamiSave.onUpdate("life",{position:life.position,rolls:life.rolls,skip:life.skip,stats:life.stats,treasures:life.treasures,buildings:life.buildings});
   }
   function rollLifeWith(diceEl, after) {
     if(roomLinkPending()){if($("lifeTurnStatus"))$("lifeTurnStatus").textContent="部屋に接続中… 少し待ってから振ってね";return;}
@@ -886,56 +1899,118 @@
     if(life.skip){
       // 1回休み：サイコロは振らず手番だけ終える（手数は増えない）
       life.skip=false;
+      lastLifeRollSummary="";
       if(after)after();
       const t="1回休み";
       const x="このターンはお休み。次のターンから再開！";
-      setLifeEvent(t,x);
+      setLifeEvent(t,x,"💤");
       if($("lifeTurnStatus"))$("lifeTurnStatus").textContent="1回休みでやり過ごした";
+      if($("lifeGuideText"))$("lifeGuideText").textContent="ひとやすみ中のターン。ゆっくり深呼吸しよう☕";
       lifeModalMode="info";setLifeActionsEmpty();showLifeClose(true);hideLifeModalDice();
-      openLifeMission(t,x);
+      openLifeMission(t,x,"rest");
       return;
     }
-    life.busy=true;if(lifeButton)lifeButton.disabled=true;
+    life.busy=true;syncLifeRollButtons(true);
     life.rolls++;
+    const fromPos=life.position;
     const n=Math.floor(Math.random()*6)+1;
-    tumbleDice(diceEl,n,()=>{
-      const raw=life.position+n;
+    const dm=$("diceModal");
+    const bigDice=$("modalDice");
+    const modalBtn=$("modalRollButton");
+    const modalRes=$("modalDiceResult");
+    const useBigDice=!!bigDice;
+    const targetDice=useBigDice?bigDice:diceEl;
+    if(useBigDice&&dm){
+      dm.hidden=false;
+      if(modalBtn)modalBtn.hidden=true;
+      if(modalRes){
+        modalRes.textContent="🎲 サイコロを振っています…";
+        modalRes.classList.remove("is-landed");
+        modalRes.hidden=false;
+      }
+    }
+    tumbleDice(targetDice,n,()=>{
+      const raw=fromPos+n;
       const landed=landedPosition(raw,last);
       const bounced=landed!==raw&&landed<last;
+      if(dm)dm.hidden=true;
+      if(modalBtn)modalBtn.hidden=false;
+      if($("lifeDice"))$("lifeDice").style.transform=diceTransforms[n-1];
       life.position=landed;
       updateLife();
       sproutDokudami();
-      if($("lifeTurnStatus"))$("lifeTurnStatus").textContent=bounced?`${n}が出た！ ゴールを行き過ぎて ${raw-landed}マス戻った`:`${n}マス進んだ！`;
-      life.busy=false;if(lifeButton)lifeButton.disabled=true;
+      const statusMsg=bounced
+        ? `🎲 ${n} が出た！ ゴールを行き過ぎて ${raw-landed}マス戻った（現在 ${landed}マス）`
+        : (landed===last ? `🎲 ${n} が出た！ ゴールに到達！🏁` : `🎲 ${n} が出た！ ${n}マス進んで ${landed}マスへ！`);
+      lastLifeRollSummary=statusMsg;
+      if($("lifeTurnStatus"))$("lifeTurnStatus").textContent=statusMsg;
+      if($("lifeGuideText"))$("lifeGuideText").textContent=statusMsg;
+      life.busy=false;syncLifeRollButtons(true);
       if(after)after();
       if(lifeBoardSize()===10){
         // 旧盤面は従来どおりのシンプルなイベント表示
         const s=lifeSpaces[life.position];
         const evText=life.position===last?"ゴール！自分らしい人生を楽しもう！":s[2]+"！";
-        setLifeEvent(s[0],evText);
+        setLifeEvent(s[0],evText,s[1]);
         lifeModalMode="info";setLifeActionsEmpty();showLifeClose(true);hideLifeModalDice();
-        openLifeMission(s[0],evText);
+        openLifeMission(s[0],evText,life.position===last?"goal":"default");
         return;
       }
       resolveLifeSpace();
-    });
+    },(rolled)=>{
+      const raw=fromPos+rolled;
+      const landed=landedPosition(raw,last);
+      const bounced=landed!==raw&&landed<last;
+      if(modalRes){
+        modalRes.textContent=bounced
+          ? `🎲 ${rolled} が出た！ 行き過ぎて ${raw-landed}マス戻る！`
+          : (landed===last ? `🎲 ${rolled} が出た！ ゴール！🏁` : `🎲 ${rolled} が出た！ → ${rolled}マスすすむ！`);
+        modalRes.classList.add("is-landed");
+        modalRes.hidden=false;
+      }
+      playBuildChime();
+    }, useBigDice ? 10 : 0);
   }
-  if(lifeButton)lifeButton.addEventListener("click",()=>rollLifeWith($("lifeDice"),null));
-  const lifeResetButton=$("lifeResetButton");
-  if(lifeResetButton)lifeResetButton.addEventListener("click",()=>{
+  if(lifeButton)lifeButton.addEventListener("click",()=>rollLifeWith($("modalDice")||$("lifeDice"),null));
+  if(lifeQuickRollBtn)lifeQuickRollBtn.addEventListener("click",()=>rollLifeWith($("modalDice")||$("lifeDice"),null));
+  function performLifeReset() {
     if(roomActive()){if($("lifeTurnStatus"))$("lifeTurnStatus").textContent="部屋モード中は最初からにはできないよ";return;}
     if(life.busy)return;
-    life.position=0;life.rolls=0;life.skip=false;life.stats={g:LIFE_STATS0.g,happy:LIFE_STATS0.happy,skill:LIFE_STATS0.skill,luck:LIFE_STATS0.luck};updateLife();
+    lastLifeRollSummary="";
+    life.position=0;life.rolls=0;life.skip=false;life.treasures=[];life.buildings=[];lifeRecentEvents.length=0;life.stats={g:LIFE_STATS0.g,happy:LIFE_STATS0.happy,skill:LIFE_STATS0.skill,luck:LIFE_STATS0.luck};updateLife();
     const d=$("lifeDice");if(d)d.style.transform=diceTransforms[0];
     if($("lifeEventTitle"))$("lifeEventTitle").textContent="新しい人生のスタート！";
     if($("lifeEventText"))$("lifeEventText").textContent="サイコロを振って、いろんなイベントに出会おう。";
     if($("lifeMissionBarTitle"))$("lifeMissionBarTitle").textContent="新しい人生のスタート！";
     if($("lifeMissionBarText"))$("lifeMissionBarText").textContent="サイコロを振って、いろんなイベントに出会おう。";
     if($("lifeTurnStatus"))$("lifeTurnStatus").textContent="人生は運しだい、のんびり行こう。";
+    if($("lifeGuideText"))$("lifeGuideText").textContent="さあ、サイコロを振って新しい人生をはじめましょう♪";
     const g=$("boardGarden");if(g){g.innerHTML="";seedDokudami();}
     if(lifeModal)lifeModal.hidden=true;
-    if(lifeButton)lifeButton.disabled=false;
+    syncLifeRollButtons(false);
+  }
+  const lifeResetButton=$("lifeResetButton");
+  if(lifeResetButton)lifeResetButton.addEventListener("click",()=>{
+    if(roomActive()){if($("lifeTurnStatus"))$("lifeTurnStatus").textContent="部屋モード中は最初からにはできないよ";return;}
+    if(life.busy)return;
+    const rc=$("resetConfirmModal");
+    if(rc){ pendingResetKind="life"; rc.hidden=false; }
+    else performLifeReset();
   });
+  (function initResetConfirmModal(){
+    const rc=$("resetConfirmModal");
+    if(!rc)return;
+    const closeFn=()=>{rc.hidden=true;pendingResetKind="";};
+    if($("cancelResetBtn"))$("cancelResetBtn").addEventListener("click",closeFn);
+    if($("confirmResetBtn"))$("confirmResetBtn").addEventListener("click",()=>{
+      const k=pendingResetKind;
+      closeFn();
+      if(k==="job")performJobReset();
+      else performLifeReset();
+    });
+    rc.addEventListener("click",(e)=>{if(e.target===rc)closeFn();});
+    document.addEventListener("keydown",(e)=>{if(e.key==="Escape"&&!rc.hidden)closeFn();});
+  })();
   // ソロプレイ用：盤面の長さ（40/60）の切替。localStorage に保存し、切替時は最初から。
   // 部屋モードでは部屋設定が優先されるため、このボタンは隠れる（updateLifeSizePanel）。
   document.querySelectorAll(".life-size-btn").forEach((btn)=>{
@@ -943,21 +2018,137 @@
       if(roomActive()||roomLinkPending())return;
       const size=Number(btn.getAttribute("data-size"))===60?60:40;
       try{localStorage.setItem("dokudamiLifeSize",String(size));}catch(e){}
-      life.position=0;life.rolls=0;life.skip=false;life.stats={g:LIFE_STATS0.g,happy:LIFE_STATS0.happy,skill:LIFE_STATS0.skill,luck:LIFE_STATS0.luck};
+      life.position=0;life.rolls=0;life.skip=false;life.treasures=[];life.buildings=[];life.stats={g:LIFE_STATS0.g,happy:LIFE_STATS0.happy,skill:LIFE_STATS0.skill,luck:LIFE_STATS0.luck};
       updateLife();
       setLifeEvent("新しい人生のスタート！","サイコロを振って、いろんなイベントに出会おう。");
       if($("lifeTurnStatus"))$("lifeTurnStatus").textContent=size+"マスの人生でスタート！";
     });
   });
-  updateLife();
+  if ($("lifeBoard")) updateLife();
+  // ゲーム画面のソロプレイ用：ゴールのルール（ぴったり／行き過ぎOK）の切替
+  if ($("jobBoard") || $("lifeBoard")) {
+    document.querySelectorAll(".solo-goal-btn").forEach((btn)=>{
+      btn.addEventListener("click",()=>{
+        if(roomActive()||roomLinkPending())return;
+        const val=setSoloGoalRule(btn.getAttribute("data-solo-goal"));
+        updateSoloRulePanel();
+        if($("jobBoard")&&$("turnStatus"))$("turnStatus").textContent="ゴールのルール：「"+(val==="easy"?"行き過ぎてもOK":"ぴったり止まる")+"」にしたよ";
+        if($("lifeBoard")&&$("lifeTurnStatus"))$("lifeTurnStatus").textContent="ゴールのルール：「"+(val==="easy"?"行き過ぎてもOK":"ぴったり止まる")+"」にしたよ";
+      });
+    });
+  }
+  updateSoloRulePanel();
+  // タイトルページ用：プレイ設定＋ルーム参加モーダル
+  (function initTitlePlayModal(){
+    const modal=$("playModal");
+    if(!modal)return;
+    const mode=currentPlayMode();
+    let selBoard=soloLifeSize();
+    let selGoal=soloGoalRule(mode);
+    const soloPanel=$("soloTabPanel");
+    const roomPanel=$("roomTabPanel");
+    const createPanel=$("roomCreatePanel");
+    const joinPanel=$("roomJoinPanel");
+
+    function paintSoloBoard(){
+      document.querySelectorAll(".solo-board-btn").forEach((b)=>{
+        const on=Number(b.getAttribute("data-solo-board"))===selBoard;
+        b.classList.toggle("selected",on);
+        b.setAttribute("aria-pressed",on?"true":"false");
+      });
+    }
+    function paintSoloGoal(){
+      document.querySelectorAll(".solo-goal-btn").forEach((b)=>{
+        const on=b.getAttribute("data-solo-goal")===selGoal;
+        b.classList.toggle("selected",on);
+        b.setAttribute("aria-pressed",on?"true":"false");
+      });
+    }
+    function setPlayTab(tab){
+      const isRoom=tab==="room";
+      if(soloPanel)soloPanel.hidden=isRoom;
+      if(roomPanel)roomPanel.hidden=!isRoom;
+      document.querySelectorAll(".play-tab-btn").forEach((b)=>{
+        const on=b.getAttribute("data-play-tab")===(isRoom?"room":"solo");
+        b.classList.toggle("selected",on);
+        b.setAttribute("aria-selected",on?"true":"false");
+      });
+    }
+    function setRoomSubtab(sub){
+      const isJoin=sub==="join";
+      if(createPanel)createPanel.hidden=isJoin;
+      if(joinPanel)joinPanel.hidden=!isJoin;
+      document.querySelectorAll(".room-subtab-btn").forEach((b)=>{
+        const on=b.getAttribute("data-room-subtab")===(isJoin?"join":"create");
+        b.classList.toggle("selected",on);
+        b.setAttribute("aria-selected",on?"true":"false");
+      });
+    }
+    function openPlayModal(tab, subtab){
+      paintSoloBoard();
+      paintSoloGoal();
+      setPlayTab(tab||"solo");
+      if(subtab)setRoomSubtab(subtab);
+      modal.hidden=false;
+    }
+    function closePlayModal(){ modal.hidden=true; }
+
+    if($("openSoloBtn"))$("openSoloBtn").addEventListener("click",()=>openPlayModal("solo"));
+    if($("openRoomBtn"))$("openRoomBtn").addEventListener("click",()=>openPlayModal("room","create"));
+    if($("closePlayModal"))$("closePlayModal").addEventListener("click",closePlayModal);
+    modal.addEventListener("click",(e)=>{if(e.target===modal)closePlayModal();});
+    document.addEventListener("keydown",(e)=>{if(e.key==="Escape"&&!modal.hidden)closePlayModal();});
+    document.addEventListener("dokudami:open-room-modal",(e)=>{
+      openPlayModal("room",(e&&e.detail&&e.detail.subtab)||"join");
+    });
+
+    document.querySelectorAll(".play-tab-btn").forEach((b)=>{
+      b.addEventListener("click",()=>setPlayTab(b.getAttribute("data-play-tab")));
+    });
+    document.querySelectorAll(".room-subtab-btn").forEach((b)=>{
+      b.addEventListener("click",()=>setRoomSubtab(b.getAttribute("data-room-subtab")));
+    });
+    document.querySelectorAll(".solo-board-btn").forEach((b)=>{
+      b.addEventListener("click",()=>{
+        selBoard=Number(b.getAttribute("data-solo-board"))===60?60:40;
+        try{localStorage.setItem("dokudamiLifeSize",String(selBoard));}catch(e){}
+        paintSoloBoard();
+      });
+    });
+    document.querySelectorAll(".solo-goal-btn").forEach((b)=>{
+      b.addEventListener("click",()=>{
+        selGoal=setSoloGoalRule(b.getAttribute("data-solo-goal"),mode);
+        paintSoloGoal();
+      });
+    });
+    if($("soloStartBtn"))$("soloStartBtn").addEventListener("click",()=>{
+      if(mode==="life"){
+        try{localStorage.setItem("dokudamiLifeSize",String(selBoard));}catch(e){}
+      }
+      setSoloGoalRule(selGoal,mode);
+      location.href=mode==="job"?"job.html":"life.html";
+    });
+    paintSoloBoard();
+    paintSoloGoal();
+    // 招待URLで開かれていた場合はモーダルを部屋参加タブで開いておく
+    try{
+      const qp=new URLSearchParams(location.search);
+      if(qp.get("room")&&qp.get("key"))openPlayModal("room","join");
+    }catch(e){}
+  })();
   // 招待リンクで接続できなかった場合の保険：8.5秒後に一度描き直してソロ盤面を出す
   if(hasRoomLink)setTimeout(()=>{ if(roomLinkPending()&&$("lifeTurnStatus"))$("lifeTurnStatus").textContent="部屋に入れたら盤面が切り替わるよ"; updateLife(); },8500);
   const diceModal=$("diceModal");
-  function openDiceModal(){if(diceModal)diceModal.hidden=false;}
+  function openDiceModal(){
+    if(!diceModal)return;
+    if($("modalRollButton"))$("modalRollButton").hidden=false;
+    if($("modalDiceResult"))$("modalDiceResult").hidden=true;
+    diceModal.hidden=false;
+  }
   function closeDiceModalFn(){if(diceModal)diceModal.hidden=true;}
   if($("diceFab"))$("diceFab").addEventListener("click",openDiceModal);
   if($("closeDiceModal"))$("closeDiceModal").addEventListener("click",closeDiceModalFn);
-  if(diceModal)diceModal.addEventListener("click",(e)=>{if(e.target===diceModal)closeDiceModalFn();});
+  if(diceModal)diceModal.addEventListener("click",(e)=>{if(e.target===diceModal&&!life.busy&&!job.busy)closeDiceModalFn();});
   if($("modalRollButton"))$("modalRollButton").addEventListener("click",()=>{
     if($("rollButton"))rollJobWith($("modalDice"),closeDiceModalFn);
     else if($("lifeRollButton"))rollLifeWith($("modalDice"),closeDiceModalFn);
@@ -973,7 +2164,15 @@
       if(!inRoom&&!hasRoomLink){
         window.DokudamiSave.restore(_mode,(st)=>{
           if(_mode==="job"){job.position=Math.max(0,Math.min(jobLast(),st.position|0));job.skip=!!st.skip;updateJob();}
-          else{life.position=Math.max(0,Math.min(lifeLast(),st.position|0));if(typeof st.rolls==="number")life.rolls=st.rolls;life.skip=!!st.skip;if(st.stats)life.stats=clampLifeStats(Object.assign({},LIFE_STATS0,st.stats));updateLife();}
+          else{
+            life.position=Math.max(0,Math.min(lifeLast(),st.position|0));
+            if(typeof st.rolls==="number")life.rolls=st.rolls;
+            life.skip=!!st.skip;
+            if(Array.isArray(st.treasures))life.treasures=st.treasures.slice();
+            if(Array.isArray(st.buildings))life.buildings=st.buildings.slice();
+            if(st.stats)life.stats=clampLifeStats(Object.assign({},LIFE_STATS0,st.stats));
+            updateLife();
+          }
         });
       }
     }

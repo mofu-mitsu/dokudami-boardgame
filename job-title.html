@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#edf4e7">
+  <meta name="description" content="葉っぱの道を進もう。何が起きるかは、サイコロと運しだい。全23マス＋運命の相談ルーレットで遊べる、ドクダミすごろく。">
+  <meta property="og:title" content="ドクダミすごろく">
+  <meta property="og:description" content="葉っぱの道を進もう。何が起きるかは、サイコロと運しだい。">
+  <meta property="og:image" content="https://dokudami-boardgame.vercel.app/ogp.jpg">
+  <meta property="og:type" content="website">
+  <title>ドクダミすごろく</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+</head>
+<body class="home-page job-home-page" data-page-mode="job">
+  <div class="garden" aria-hidden="true" id="garden"></div>
+  <main class="home-shell">
+    <div class="eyebrow">WELCOME TO THE GARDEN</div>
+    <h1 class="logo-image-wrap"><img class="logo-image" src="logo.png" alt="ドクダミすごろく"></h1>
+    <p class="home-copy">葉っぱの道を進もう。何が起きるかは、サイコロと運しだい。</p>
+
+    <section class="title-hero-card job-hero-card" aria-label="ドクダミすごろくを始める">
+      <div class="title-hero-badges">
+        <span>🌿 全23マス</span>
+        <span>🌼 運命の相談ルーレット</span>
+        <span>👥 オンライン対戦対応</span>
+      </div>
+      <div class="title-cta-row">
+        <button class="primary-button" id="openSoloBtn" type="button">
+          <i class="fa-solid fa-dice" aria-hidden="true"></i> プレイする（1人で遊ぶ）
+        </button>
+        <button class="ghost-button title-room-btn" id="openRoomBtn" type="button">
+          <i class="fa-solid fa-users" aria-hidden="true"></i> 部屋で一緒に遊ぶ
+        </button>
+      </div>
+      <p class="title-cta-hint">ボタンを押すと、ルール設定や部屋の作成・参加画面が開きます。</p>
+    </section>
+
+    <div class="title-sub-nav">
+      <a class="back-pill-link" href="index.html">🎲 「人生バグってます。」のタイトルへ →</a>
+    </div>
+
+    <p class="home-foot">ひと息ついて、ころころ進もう。</p>
+  </main>
+
+  <div class="modal-backdrop" id="playModal" hidden>
+    <section class="roulette-modal play-modal" role="dialog" aria-modal="true" aria-labelledby="playModalTitle">
+      <button class="modal-close" id="closePlayModal" type="button" aria-label="閉じる">×</button>
+      <p class="eyebrow" id="playModalEyebrow">PLAY SETTINGS</p>
+      <h2 id="playModalTitle">遊び方とルールを決めよう</h2>
+
+      <div class="play-tab-bar" role="tablist" aria-label="遊び方を選ぶ">
+        <button class="play-tab-btn selected" type="button" role="tab" data-play-tab="solo" aria-selected="true">
+          <i class="fa-solid fa-user" aria-hidden="true"></i> 1人で遊ぶ
+        </button>
+        <button class="play-tab-btn" type="button" role="tab" data-play-tab="room" aria-selected="false">
+          <i class="fa-solid fa-users" aria-hidden="true"></i> 部屋で一緒に遊ぶ
+        </button>
+      </div>
+
+      <div class="play-tab-panel" id="soloTabPanel" role="tabpanel">
+        <div class="room-setting">
+          <span class="room-setting-label">ゴールのルール</span>
+          <div class="room-mode-toggle" role="group" aria-label="ゴールのルールを選ぶ">
+            <button class="room-mode-btn solo-goal-btn selected" type="button" data-solo-goal="exact" aria-pressed="true">ぴったり止まる</button>
+            <button class="room-mode-btn solo-goal-btn" type="button" data-solo-goal="easy" aria-pressed="false">行き過ぎてもOK</button>
+          </div>
+        </div>
+        <p class="small-note play-modal-note">選んだ設定は保存され、ゲーム中のサイドパネルからも変更できます。</p>
+        <button class="primary-button play-start-btn" id="soloStartBtn" type="button">
+          <i class="fa-solid fa-play" aria-hidden="true"></i> このルールでスタート！
+        </button>
+      </div>
+
+      <div class="play-tab-panel" id="roomTabPanel" role="tabpanel" hidden>
+        <section class="room-modal-card" id="roomCard">
+          <p class="small-note" id="roomStatus">部屋を作るか、部屋コードと合言葉で参加できるよ。招待URLを送れば、合言葉なしでも入れるよ。</p>
+          <div class="save-row">
+            <input id="roomName" type="text" placeholder="あなたの名前を入力してね" maxlength="20" autocomplete="off">
+          </div>
+
+          <div class="room-subtab-bar" role="tablist" aria-label="部屋の作成または参加">
+            <button class="room-subtab-btn selected" type="button" data-room-subtab="create" aria-selected="true">部屋を作る</button>
+            <button class="room-subtab-btn" type="button" data-room-subtab="join" aria-selected="false">部屋に入る</button>
+          </div>
+
+          <div class="room-subtab-panel" id="roomCreatePanel">
+            <div class="room-setting">
+              <span class="room-setting-label">ゴールのルール</span>
+              <div class="room-mode-toggle" role="group" aria-label="ゴールのルールを選ぶ">
+                <button class="room-mode-btn room-goal-btn selected" type="button" data-goal="exact" aria-pressed="true">ぴったり止まる</button>
+                <button class="room-mode-btn room-goal-btn" type="button" data-goal="easy" aria-pressed="false">行き過ぎてもOK</button>
+              </div>
+            </div>
+            <div class="room-setting">
+              <span class="room-setting-label">対戦の終わり方</span>
+              <div class="room-mode-toggle" role="group" aria-label="対戦の終わり方を選ぶ">
+                <button class="room-mode-btn room-end-btn selected" type="button" data-end="all" aria-pressed="true">全員ゴールまで</button>
+                <button class="room-mode-btn room-end-btn" type="button" data-end="first" aria-pressed="false">先着で終了</button>
+              </div>
+            </div>
+            <div class="save-row">
+              <input id="roomPassword" type="text" placeholder="合言葉を決めてね" maxlength="30" autocomplete="off">
+              <button class="primary-button" id="roomCreateBtn" type="button"><i class="fa-solid fa-door-open" aria-hidden="true"></i> 部屋を作る</button>
+            </div>
+          </div>
+
+          <div class="room-subtab-panel" id="roomJoinPanel" hidden>
+            <div class="save-row">
+              <input id="roomCode" type="text" placeholder="部屋コード（6文字）" maxlength="6" autocomplete="off">
+            </div>
+            <div class="save-row">
+              <input id="roomJoinPassword" type="text" placeholder="合言葉（招待URLなら空欄OK）" maxlength="30" autocomplete="off">
+              <button class="primary-button" id="roomJoinBtn" type="button"><i class="fa-solid fa-right-to-bracket" aria-hidden="true"></i> 部屋に入る</button>
+            </div>
+          </div>
+        </section>
+      </div>
+    </section>
+  </div>
+
+  <script src="save.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

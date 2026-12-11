@@ -1,0 +1,11 @@
+{
+  "name": "dokudami-boardgame",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "node server.mjs",
+    "start": "node server.mjs",
+    "build": "node --check server.mjs app.js save.js",
+    "lint": "node --check server.mjs app.js save.js"
+  }
+}
