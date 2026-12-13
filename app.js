@@ -495,7 +495,7 @@
       cottage: { x: 190, y: 278 },
       castle: { x: 468, y: 268 },
       atelier: { x: 230, y: 600 },
-      cafe: { x: 365, y: 605 },
+      cafe: { x: 355, y: 605 },
       catland: { x: 500, y: 595 }
     };
   }
@@ -624,11 +624,11 @@
         ${cafeSvg}
         ${signBoard(306, 682, "🛍️ キラキラ商店街", "#d99b66")}
 
-        ${areaBg("dream", 545, 633, 260, 180, `<ellipse cx="545" cy="645" rx="135" ry="66" fill="#cdeeff" opacity="0.78"/><path d="M435 654 Q545 620 658 654" fill="none" stroke="#c89260" stroke-width="12" stroke-linecap="round"/><path d="M435 650 Q545 616 658 650" fill="none" stroke="#f0c797" stroke-width="4" stroke-dasharray="10 7"/><g class="scenery-whale" transform="translate(566,592)"><path d="M8 22 Q20 6 32 22 L20 18 Z" fill="#5aa8e8"/><path d="M18 6 Q14 -2 9 1 M22 6 Q26 -2 31 1" stroke="#dff4ff" stroke-width="2" fill="none" stroke-linecap="round"/></g>`)}
+        ${areaBg("dream", 550, 633, 240, 175, `<ellipse cx="545" cy="645" rx="135" ry="66" fill="#cdeeff" opacity="0.78"/><path d="M435 654 Q545 620 658 654" fill="none" stroke="#c89260" stroke-width="12" stroke-linecap="round"/><path d="M435 650 Q545 616 658 650" fill="none" stroke="#f0c797" stroke-width="4" stroke-dasharray="10 7"/><g class="scenery-whale" transform="translate(566,592)"><path d="M8 22 Q20 6 32 22 L20 18 Z" fill="#5aa8e8"/><path d="M18 6 Q14 -2 9 1 M22 6 Q26 -2 31 1" stroke="#dff4ff" stroke-width="2" fill="none" stroke-linecap="round"/></g>`)}
         ${catlandSvg}
         ${signBoard(545, 680, "🌳 夢の島", "#5b9bd5")}
 
-        ${areaBg("sea", 725, 633, 150, 150, `<ellipse cx="786" cy="645" rx="135" ry="68" fill="url(#seaGrad)"/><g class="scenery-boat" transform="translate(734,606)"><path d="M2 18 L34 18 L28 26 L8 26 Z" fill="#e59866"/><polygon points="18,2 18,17 31,17" fill="#fffdf7"/><polygon points="17,6 17,17 6,17" fill="#ffd1dc"/></g>`)}
+        ${areaBg("sea", 730, 633, 140, 150, `<ellipse cx="786" cy="645" rx="135" ry="68" fill="url(#seaGrad)"/><g class="scenery-boat" transform="translate(734,606)"><path d="M2 18 L34 18 L28 26 L8 26 Z" fill="#e59866"/><polygon points="18,2 18,17 31,17" fill="#fffdf7"/><polygon points="17,6 17,17 6,17" fill="#ffd1dc"/></g>`)}
         ${areaBg("haunted", 875, 633, 150, 150, `<g transform="translate(796,592)"><rect x="10" y="18" width="54" height="28" rx="4" fill="#7c639c" stroke="#533d73" stroke-width="1.8"/><polygon points="8,18 20,3 32,18" fill="#5e4682"/><polygon points="30,18 40,0 50,18" fill="#4f3970"/><polygon points="48,18 58,3 68,18" fill="#5e4682"/><rect x="31" y="29" width="12" height="17" rx="6" fill="#ffd97d"/></g>`)}
         ${signBoard(800, 680, "🏝️ 海＆👻 屋敷", "#5b9bd5")}
 
