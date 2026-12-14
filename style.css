@@ -795,3 +795,14 @@ html,body,button,a,input,textarea,select,label,.board-cell{touch-action:manipula
 .start-finance-modal>.eyebrow,.start-finance-modal>h2{text-align:center}
 .town-item-card.locked{opacity:.75;background:#faf7f8;border-style:dashed}
 .town-item-card.locked .town-item-icon{background:#f3eef0}
+
+/* トースト1つ切り替え・サイコロに被らない位置（2026-12-15） */
+@media(max-width:850px){
+  .chat-toast-container{bottom:calc(env(safe-area-inset-bottom,0px) + 118px);width:min(420px,94vw)}
+  .chat-toast{padding:8px 12px;border-radius:14px}
+  .chat-toast-body{font-size:.84rem;line-height:1.45;max-height:72px}
+  .mission-bar{display:grid;grid-template-columns:auto 1fr;column-gap:10px;row-gap:2px;align-items:baseline}
+  .mission-bar-kicker{grid-row:1}
+  #lifeMissionBarTitle{grid-column:2;white-space:normal;word-break:keep-all}
+  .mission-bar-text{grid-column:2}
+}

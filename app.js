@@ -1319,7 +1319,11 @@
       wrap.setAttribute("aria-live", "polite");
       document.body.appendChild(wrap);
     }
-    while (wrap.children.length >= 3) wrap.removeChild(wrap.firstChild);
+    const isGuide = !!(npc && typeof npc.name === "string" && npc.name.indexOf("ガイド") === 0);
+    // トーストは1つだけ（最新に切り替え）。ガイド表示中はNPCセリフで上書きしない
+    if (!isGuide && wrap.dataset.guideUntil && Date.now() < Number(wrap.dataset.guideUntil)) return;
+    if (isGuide) wrap.dataset.guideUntil = String(Date.now() + 5000);
+    while (wrap.children.length >= 1) wrap.removeChild(wrap.firstChild);
     const toast = document.createElement("div");
     toast.className = "chat-toast npc-toast";
     const head = document.createElement("div");
@@ -1359,7 +1363,7 @@
       setTimeout(() => { if (toast.parentNode) toast.parentNode.removeChild(toast); }, 220);
     };
     closeBtn.addEventListener("click", dismiss);
-    setTimeout(dismiss, 4200);
+    setTimeout(dismiss, isGuide ? 5000 : 3400);
   }
   function npcSpeech(npc, kind, opts) {
     const line = window.NpcSolo.speechLine(kind, npc.params, null, npc);
