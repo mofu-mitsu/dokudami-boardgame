@@ -300,10 +300,7 @@
     { name: "創作活動でバズる！", icon: "🎨", text: "作品がバズって収入と評判がアップ", fx: { g: 500, skill: 5 }, synergy: { building: "atelier", fx: { g: 500 }, note: "アトリエ効果でさらに +500G！" }, theme: "mint", badge: "+500G / ⭐+5", anim: "skill" },
     { name: "カフェでまったり", icon: "☕", text: "焼きたてスコーンと紅茶でゆったり過ごした", fx: { happy: 8 }, synergy: { building: "cafe", fx: { g: 400, happy: 7 }, note: "カフェ経営ボーナス +400G＆❤️+7！" }, theme: "sunny", badge: "❤️+8", anim: "heart" },
     { name: "運試し！", icon: "🎲", text: "きらめく星の運試しマスだ！", again: true, theme: "pink", badge: "もう1回！", anim: "dice" },
-    { name: "猫に全財産を貢ぐ…？", icon: "🐱", text: "猫がじっとこちらを見ている。全財産を貢ぐ…？", choice: [
-      { label: "貢ぐ", fx: { gSet: 0, happy: 30 }, result: "猫は満足そうに去っていった。心は満たされた" },
-      { label: "やめておく", fx: {}, result: "猫は不満そうに去っていった" }
-    ], theme: "pink", badge: "運命の2択", anim: "choice" },
+    { name: "猫に全財産を貢いだ！", icon: "🐱", text: "猫がじっとこちらを見ている。気づいたら全財産を貢いでいた。猫は満足そうに去っていった。心は満たされた", fx: { gSet: 0, happy: 30 }, bad: true, theme: "pink", badge: "全財産没収／❤️+30", anim: "spend" },
     { name: "魔法の森でアイテムゲット", icon: "🪄", text: "魔法の森で不思議なアイテムを拾った", fx: { luck: 10 }, theme: "sky", badge: "🍀+10", anim: "luck" },
     { name: "突然のトラブル…", icon: "⚠️", text: "お気に入りの傘が風に飛ばされた！どうする？", choice: [
       { label: "新しい可愛い傘を買う（-400G / ❤️+5）", fx: { g: -400, happy: 5 }, result: "お気に入りの傘が見つかって逆にハッピー！" },
@@ -430,7 +427,7 @@
     if (sp.bad) return true;
     if (typeof sp.move === "number" && sp.move < 0) return true;
     if (sp.rest) return true;
-    if (sp.fx && ((sp.fx.g || 0) <= -400 || (sp.fx.happy || 0) <= -10)) return true;
+    if (sp.fx && (typeof sp.fx.gSet === "number" || (sp.fx.g || 0) <= -400 || (sp.fx.happy || 0) <= -10)) return true;
     return false;
   }
   // ランダム盤面：中間マスをプールから抽選する（START/GOAL固定）。
@@ -2147,7 +2144,7 @@
   let lastLifeRollSummary = "";
   let pendingResetKind = "";
   let screenGlitchTimer = null;
-  const BUG_SPACE_TITLES = ["猫に全財産を貢ぐ…？", "突然のトラブル…", "スマホを落とす", "懐かしのゲームにハマる", "ゲームで生きていく"];
+  const BUG_SPACE_TITLES = ["猫に全財産を貢いだ！", "突然のトラブル…", "スマホを落とす", "懐かしのゲームにハマる", "ゲームで生きていく"];
   const SPARKLE_SPACE_TITLES = ["推しに認知される", "推しのライブ最前列", "推し活で幸せ", "未来を占う"];
   const RANDOM_BUG_QUIPS = [
     "⚠️ 人生が少しバグりました（仕様です）",
@@ -2158,13 +2155,26 @@
   function inferSpaceFxTheme(space, pos, last) {
     if (!space) return "default";
     if (typeof pos === "number" && typeof last === "number" && pos === last) return "goal";
+    const fx = space.fx || {};
+    // 悪いマスはバグ感演出（グリッチ）。猫の全財産没収・暴落・出費・幸福減を含む
+    if (space.bad || typeof fx.gSet === "number" ||
+        (typeof space.stockShock === "number" && space.stockShock < 1) ||
+        ((fx.g || 0) < 0 && (fx.happy || 0) <= 0) || (fx.happy || 0) <= -10) return "bug";
     if (typeof space.move === "number") return space.move > 0 ? "warp" : "curse";
     if (space.anim === "curse" || space.name === "幽霊屋敷で肝試し…！" || space.name === "ドクダミ茶を飲まされる") return "curse";
     if (BUG_SPACE_TITLES.includes(space.name)) return "bug";
-    if (space.treasure || space.name === "お宝発見！" || space.name === "宝くじが当たる！" || space.name === "大金持ちになるチャンス！" || space.name === "謎の遺跡でお宝発見") return "jackpot";
-    if (space.again || SPARKLE_SPACE_TITLES.includes(space.name)) return "sparkle";
+    // 良いマスはキラキラ（大金・お宝はjackpot、それ以外はsparkle）
+    if (space.treasure || space.name === "お宝発見！" || space.name === "宝くじが当たる！" || space.name === "大金持ちになるチャンス！" || space.name === "謎の遺跡でお宝発見" ||
+        (fx.g || 0) >= 800 || (typeof space.stockShock === "number" && space.stockShock > 1)) return "jackpot";
+    if (space.again || SPARKLE_SPACE_TITLES.includes(space.name) ||
+        space.salary || space.rent || space.dividend || (space.choice && space.anim !== "spend") ||
+        (fx.g || 0) >= 300 || (fx.happy || 0) >= 8 || (fx.skill || 0) >= 5 || (fx.luck || 0) >= 8) return "sparkle";
     if (space.rest) return "rest";
     return "default";
+  }
+  function prefersReducedMotion() {
+    try { return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); }
+    catch (e) { return false; }
   }
   function playEventSound(theme) {
     try {
@@ -2199,6 +2209,7 @@
     } catch (e) {}
   }
   function triggerScreenGlitch(bannerText, tone) {
+    if (prefersReducedMotion()) return;
     const world = $("lifeWorldPanel");
     const overlay = $("lifeGlitchOverlay");
     const banner = $("lifeGlitchBanner");
@@ -2219,6 +2230,7 @@
     }, 950);
   }
   function triggerSpaceLandingFx(pos, space, theme) {
+    if (prefersReducedMotion()) return;
     const layer = $("lifeBuildFxLayer");
     const spaces = lifeSpacesNow();
     if (!layer || !spaces || spaces.length <= 10 || !theme || theme === "default" || theme === "rest") return;
@@ -2259,6 +2271,7 @@
     }, 1800);
   }
   function launchMissionFxParticles(theme) {
+    if (prefersReducedMotion()) return;
     const layer = $("lifeMissionFxLayer");
     if (!layer) return;
     layer.innerHTML = "";
@@ -2431,7 +2444,8 @@
       if(npcActive()){ npcChatSay(null,"💴 給料日！ +"+fmtNum(pay)+"G",{mine:true}); npcShowToast({name:playerName(),img:""},"💴 給料日！ +"+fmtNum(pay)+"G"); }
     }
     let badEvent=false;
-    if(space.fx){notes.push.apply(notes,applyLifeFx(space.fx)); if((space.fx.g||0)<=-400)badEvent=true;}
+    if(space.fx){notes.push.apply(notes,applyLifeFx(space.fx)); if((space.fx.g||0)<=-400||typeof space.fx.gSet==="number")badEvent=true;}
+    if(space.bad)badEvent=true;
     if(space.dividend&&!roomActive()){
       const div=(window.NpcSolo&&window.NpcSolo.stockDividend)?window.NpcSolo.stockDividend(life.stocks||0,stockPriceNow()):0;
       if(div>0){
@@ -2502,7 +2516,9 @@
     updateLife();
     triggerSpaceLandingFx(life.position, space, fxTheme);
     if (fxTheme==="bug" || fxTheme==="warp" || fxTheme==="curse") {
-      const glitchBanner = fxTheme==="warp"
+      const glitchBanner = space.fx && typeof space.fx.gSet === "number"
+        ? "🐱💸 BUG! 所持金がすべて猫に吸われた！"
+        : fxTheme==="warp"
         ? `🛸 WARP BUG! ${space.name}`
         : (fxTheme==="curse" ? `🌿 GLITCH! ${space.name}` : `⚠️ SYSTEM BUG! ${space.name}`);
       triggerScreenGlitch(glitchBanner, fxTheme);

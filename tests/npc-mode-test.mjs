@@ -375,4 +375,24 @@ ok("npc finance action by personality", () => {
   assert.equal(rows[0].insured, true);
 });
 
+ok("cat forced confiscation + insurance + spend speech", () => {
+  const cat = { name: "猫に全財産を貢いだ！", fx: { gSet: 0, happy: 30 }, bad: true };
+  const npc = baseNpc(); npc.stats.g = 3000; npc.stats.happy = 50; npc.insured = true;
+  const r = Npc.resolveNpcSpace(npc, cat, { last: 39, rng: () => 0.99 });
+  assert.equal(r.speechKind, "spend");
+  assert.equal(r.insurancePayout, 500, "強制イベントでも保険金が下りる");
+  assert.equal(npc.stats.g, 500, "全財産没収後に保険金500G");
+  assert.equal(npc.stats.happy, 80);
+  assert.equal(npc.insured, false);
+  // 未加入なら0Gのまま
+  const npc2 = baseNpc(); npc2.stats.g = 2000;
+  const r2 = Npc.resolveNpcSpace(npc2, cat, { last: 39, rng: () => 0.99 });
+  assert.equal(r2.insurancePayout, 0);
+  assert.equal(npc2.stats.g, 0);
+  // badマス（幸福減のみ）でも保険金
+  const npc3 = baseNpc(); npc3.insured = true;
+  const r3 = Npc.resolveNpcSpace(npc3, { name: "推しの炎上", fx: { happy: -15 }, bad: true }, { last: 39, rng: () => 0.99 });
+  assert.equal(r3.insurancePayout, 500);
+});
+
 console.log("\n" + passed + " tests passed");

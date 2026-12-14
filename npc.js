@@ -288,8 +288,10 @@
     }
     if (space.fx) {
       notes.push.apply(notes, applyFxTo(npc.stats, space.fx));
-      if ((space.fx.g || 0) <= -400) badEvent = true;
+      if ((space.fx.g || 0) <= -400 || typeof space.fx.gSet === "number") badEvent = true;
+      if (typeof space.fx.gSet === "number") result.speechKind = "spend";
     }
+    if (space.bad) badEvent = true;
     if (space.job) {
       npc.job = { name: space.job.name, salary: space.job.salary || 0 };
       notes.push("💼 職業は「" + npc.job.name + "」になった（給料日+" + npc.job.salary + "G）");
@@ -330,8 +332,7 @@
       notes.push((space.stockShock > 1 ? "📈 株価が急騰！" : "📉 株価が暴落！") +
         "（" + beforePrice.toLocaleString("ja-JP") + "G → " + afterPrice.toLocaleString("ja-JP") + "G）");
       if (result.speechKind === "idle") {
-        result.speechKind = (npc.stocks || 0) > 0
-          ? (space.stockShock > 1 ? "moneyUp" : "spend") : "idle";
+        result.speechKind = space.stockShock > 1 ? "moneyUp" : "spend";
       }
     }
     if (space.treasure && o.treasureMap && o.treasureMap[space.treasure]) {
