@@ -958,6 +958,12 @@
     }
     const card = $("npcStatusCard");
     if (card) card.hidden = false;
+    npcBindChat();
+    if (fresh) {
+      npcGame.npcs.forEach((n, i) => {
+        setTimeout(() => { if (npcGame.active) npcSpeech(n, "start", { noToast: i > 0 }); }, 400 + i * 650);
+      });
+    }
     npcRenderStatus();
     npcUpdateBanner();
     npcSyncRollButtons();
@@ -993,11 +999,108 @@
     const modalBtn = $("modalRollButton");
     if (modalBtn) modalBtn.disabled = disabled;
   }
-  function npcSpeech(npc, kind) {
+  function npcChatSay(npc, line, opts) {
+    const o = opts || {};
+    const log = $("npcChatLog");
+    if (log) {
+      const row = document.createElement("div");
+      row.className = "chat-row npc-chat-row" + (o.mine ? " mine" : "");
+      const head = document.createElement("span");
+      head.className = "chat-name npc-chat-name";
+      if (!o.mine && npc && npc.img) {
+        const face = document.createElement("img");
+        face.className = "npc-chat-face";
+        face.src = window.NpcSolo.npcImgUrl(npc.img);
+        face.alt = "";
+        head.appendChild(face);
+      }
+      head.appendChild(document.createTextNode(o.mine ? "あなた" : (npc ? npc.name : "NPC")));
+      const text = document.createElement("span");
+      text.className = "chat-body";
+      text.textContent = line;
+      row.appendChild(head);
+      row.appendChild(text);
+      log.appendChild(row);
+      while (log.children.length > 60) log.removeChild(log.firstChild);
+      log.scrollTop = log.scrollHeight;
+    }
+    if (!o.noToast && !o.mine) npcShowToast(npc, line);
+  }
+  function npcShowToast(npc, line) {
+    if (!document.body || typeof document.body.appendChild !== "function") return;
+    let wrap = $("chatToastContainer");
+    if (!wrap) {
+      wrap = document.createElement("div");
+      wrap.id = "chatToastContainer";
+      wrap.className = "chat-toast-container";
+      wrap.setAttribute("aria-live", "polite");
+      document.body.appendChild(wrap);
+    }
+    while (wrap.children.length >= 3) wrap.removeChild(wrap.firstChild);
+    const toast = document.createElement("div");
+    toast.className = "chat-toast npc-toast";
+    const head = document.createElement("div");
+    head.className = "chat-toast-head npc-toast-head";
+    if (npc && npc.img) {
+      const face = document.createElement("img");
+      face.className = "npc-toast-face";
+      face.src = window.NpcSolo.npcImgUrl(npc.img);
+      face.alt = "";
+      head.appendChild(face);
+    }
+    const who = document.createElement("span");
+    who.textContent = npc ? npc.name : "NPC";
+    head.appendChild(who);
+    const closeBtn = document.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.className = "chat-toast-close";
+    closeBtn.setAttribute("aria-label", "閉じる");
+    closeBtn.textContent = "×";
+    head.appendChild(closeBtn);
+    const body = document.createElement("div");
+    body.className = "chat-toast-body";
+    body.textContent = line;
+    toast.appendChild(head);
+    toast.appendChild(body);
+    wrap.appendChild(toast);
+    let removed = false;
+    const dismiss = () => {
+      if (removed) return;
+      removed = true;
+      toast.classList.add("leaving");
+      setTimeout(() => { if (toast.parentNode) toast.parentNode.removeChild(toast); }, 220);
+    };
+    closeBtn.addEventListener("click", dismiss);
+    setTimeout(dismiss, 4200);
+  }
+  function npcSpeech(npc, kind, opts) {
     const line = window.NpcSolo.speechLine(kind, npc.params);
     const el = $("npcSpeech");
     if (el) el.textContent = npc.name + "「" + line + "」";
+    npcChatSay(npc, line, opts);
     return line;
+  }
+  let npcChatBound = false;
+  function npcBindChat() {
+    if (npcChatBound) return;
+    const input = $("npcChatInput"), btn = $("npcChatSendBtn");
+    if (!input || !btn) return;
+    npcChatBound = true;
+    const send = () => {
+      const body = (input.value || "").trim().slice(0, 300);
+      if (!body || !npcGame.active) return;
+      input.value = "";
+      npcChatSay(null, body, { mine: true });
+      const candidates = npcGame.npcs.filter((n) => n.position < lifeLast());
+      const pool = candidates.length ? candidates : npcGame.npcs;
+      if (!pool.length) return;
+      const npc = pool[Math.floor(Math.random() * pool.length)];
+      setTimeout(() => { if (npcGame.active) npcSpeech(npc, "chatReply"); }, 700 + Math.random() * 800);
+    };
+    btn.addEventListener("click", send);
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); send(); }
+    });
   }
   function npcRenderStatus() {
     const list = $("npcStatusList");
@@ -1112,6 +1215,7 @@
     npc.rolls++;
     npcGame.turnSeq++;
     const n = Math.floor(Math.random() * 6) + 1; // 目は性格で操作しない
+    const posBefore = npc.position;
     if ($("lifeTurnStatus")) $("lifeTurnStatus").textContent = npc.name + "がサイコロを振っています…";
     tumbleDice($("lifeDice"), n, () => {
       const raw = npc.position + n;
@@ -1144,6 +1248,10 @@
           npcGame.timer = setTimeout(() => npcRunTurns(idx), npcPace(900));
           return;
         }
+      }
+      if ((speechKind === "default" || speechKind === "good") &&
+          posBefore <= life.position && npc.position > life.position && npc.position < last) {
+        speechKind = "overtake";
       }
       const line = npcSpeech(npc, speechKind);
       pushLifeRecentEvent(space ? (space.icon || "✨") : "🏁", npc.name + "：" + (space ? space.name : "GOAL"), detail + "「" + line + "」");

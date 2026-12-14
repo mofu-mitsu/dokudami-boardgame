@@ -722,3 +722,11 @@ body.life-page{overflow-x:hidden}
   .npc-profile-img{width:52px;height:52px}
   .npc-status-meta{font-size:.72rem}
 }
+.npc-chat-box{margin-top:12px;border-top:1px dashed #eed9e2;padding-top:10px}
+.npc-chat-log{max-height:220px}
+.npc-chat-row{display:flex;flex-direction:column;gap:1px}
+.npc-chat-name{display:inline-flex;align-items:center;gap:6px}
+.npc-chat-face{width:22px;height:22px;object-fit:cover;border-radius:50%;background:#fbeef4}
+.npc-toast-head{justify-content:flex-start;gap:8px}
+.npc-toast-head .chat-toast-close{margin-left:auto}
+.npc-toast-face{width:26px;height:26px;object-fit:cover;border-radius:50%;background:#fbeef4}
