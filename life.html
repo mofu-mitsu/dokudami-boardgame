@@ -156,6 +156,22 @@
         <ul class="recent-log-list" id="lifeRecentLog" aria-label="最近の出来事"></ul>
       </section>
 
+<section class="save-card npc-status-card" id="npcStatusCard" hidden>
+        <div class="next-goal-head">
+          <h2>👥 一緒に遊んでる子たち</h2>
+        </div>
+        <ul class="npc-status-list" id="npcStatusList"></ul>
+        <p class="npc-speech" id="npcSpeech" aria-live="polite"></p>
+        <div class="npc-chat-box">
+          <p class="eyebrow"><i class="fa-solid fa-comments" aria-hidden="true"></i> NPC CHAT</p>
+          <div class="chat-log npc-chat-log" id="npcChatLog" aria-live="polite"></div>
+          <div class="save-row chat-compose-row">
+            <textarea id="npcChatInput" rows="2" placeholder="みんなに話しかける（Ctrl+Enter・ボタンで送信）" maxlength="300"></textarea>
+            <button class="primary-button" id="npcChatSendBtn" type="button"><i class="fa-solid fa-paper-plane" aria-hidden="true"></i> 送信</button>
+          </div>
+        </div>
+      </section>
+
       <section class="save-card town-side-card" id="lifeCollectionPanel">
         <div class="town-side-head">
           <span class="side-card-title"><span aria-hidden="true">📖</span> コレクション</span>
@@ -180,21 +196,6 @@
         <p class="next-goal-text" id="lifeNextGoalText">まずは「のんびり森の生活」を目指そう！</p>
       </section>
 
-      <section class="save-card npc-status-card" id="npcStatusCard" hidden>
-        <div class="next-goal-head">
-          <h2>👥 一緒に遊んでる子たち</h2>
-        </div>
-        <ul class="npc-status-list" id="npcStatusList"></ul>
-        <p class="npc-speech" id="npcSpeech" aria-live="polite"></p>
-        <div class="npc-chat-box">
-          <p class="eyebrow"><i class="fa-solid fa-comments" aria-hidden="true"></i> NPC CHAT</p>
-          <div class="chat-log npc-chat-log" id="npcChatLog" aria-live="polite"></div>
-          <div class="save-row chat-compose-row">
-            <textarea id="npcChatInput" rows="2" placeholder="みんなに話しかける（Ctrl+Enter・ボタンで送信）" maxlength="300"></textarea>
-            <button class="primary-button" id="npcChatSendBtn" type="button"><i class="fa-solid fa-paper-plane" aria-hidden="true"></i> 送信</button>
-          </div>
-        </div>
-      </section>
 
       <details class="side-accordion" id="lifeDiceAccordion">
         <summary><i class="fa-solid fa-dice" aria-hidden="true"></i> 3Dサイコロ・やり直し</summary>
