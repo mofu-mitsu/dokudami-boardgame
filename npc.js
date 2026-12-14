@@ -129,7 +129,7 @@
     var last = o.last;
     var rand = typeof o.rng === "function" ? o.rng : Math.random;
     var notes = [];
-    var result = { notes: notes, again: false, goaled: false, choiceLabel: "", diceRoll: null, bought: null, speechKind: "default" };
+    var result = { notes: notes, again: false, goaled: false, choiceLabel: "", diceRoll: null, bought: null, speechKind: "idle" };
     if (!space) return result;
     if (npc.position >= last) { result.goaled = true; result.speechKind = "goal"; return result; }
 
@@ -144,16 +144,18 @@
         npc.treasures.push(space.treasure);
         notes.push("お宝「" + tr.name + "」をゲット！");
         notes.push.apply(notes, applyFxTo(npc.stats, tr.fx));
+        result.speechKind = "treasure";
       }
     }
     if (space.synergy && Array.isArray(npc.buildings) && npc.buildings.indexOf(space.synergy.building) >= 0) {
       notes.push(space.synergy.note);
       notes.push.apply(notes, applyFxTo(npc.stats, space.synergy.fx));
+      if (result.speechKind === "idle") result.speechKind = "synergy";
     }
     if (typeof space.move === "number") {
       npc.position = landedPosition(npc.position + space.move, last, o.goalRule);
       notes.push(space.move > 0 ? space.move + "マス進んだ！" : (-space.move) + "マス戻った……");
-      result.speechKind = space.move > 0 ? "good" : "bad";
+      result.speechKind = space.move > 0 ? "moveForward" : "moveBack";
     }
     if (space.rest) { npc.skip = true; notes.push("次のターンは1回休み"); result.speechKind = "rest"; }
     if (space.choice && space.choice.length) {
@@ -170,7 +172,7 @@
       var win = n >= (space.dice.threshold || 4);
       notes.push((win ? space.dice.winText : space.dice.loseText) + "（" + n + "が出た）");
       notes.push.apply(notes, applyFxTo(npc.stats, win ? space.dice.winFx : space.dice.loseFx));
-      result.speechKind = win ? "good" : "bad";
+      result.speechKind = win ? "gambleWin" : "gambleLose";
     }
     if (space.again) { result.again = true; result.speechKind = "again"; }
 
@@ -193,14 +195,23 @@
           notes.push("「" + b.name + "」を建てた！（-" + b.cost.toLocaleString("ja-JP") + "G）");
           notes.push.apply(notes, applyFxTo(npc.stats, b.fx));
           result.bought = b.id;
-          if (result.speechKind === "default") result.speechKind = "buy";
+          if (result.speechKind === "idle") result.speechKind = "buyBuilding";
           break;
         }
       }
     }
-    if (result.speechKind === "default") {
-      var net = space.fx ? ((space.fx.g || 0) / 120 + (space.fx.happy || 0) + (space.fx.skill || 0) + (space.fx.luck || 0)) : 0;
-      result.speechKind = net > 0 ? "good" : (net < 0 ? "bad" : "default");
+    if (result.speechKind === "idle" && space.fx) {
+      var fx = space.fx;
+      if ((fx.g || 0) >= 300) result.speechKind = "moneyUp";
+      else if ((fx.happy || 0) >= 10) result.speechKind = "happyUp";
+      else if ((fx.skill || 0) >= 10) result.speechKind = "skillUp";
+      else if ((fx.luck || 0) >= 10) result.speechKind = "luckUp";
+      else if ((fx.g || 0) < 0 && (fx.happy || 0) > 0) result.speechKind = "spend";
+      else if ((fx.g || 0) > 0) result.speechKind = "moneyUp";
+      else if ((fx.happy || 0) > 0) result.speechKind = "happyUp";
+      else if ((fx.skill || 0) > 0) result.speechKind = "skillUp";
+      else if ((fx.luck || 0) > 0) result.speechKind = "luckUp";
+      else if ((fx.g || 0) < 0 || (fx.happy || 0) < 0) result.speechKind = "spend";
     }
     return result;
   }
@@ -293,6 +304,16 @@
     var rand = typeof rng === "function" ? rng : Math.random;
     var p = params || {};
     var c = char || {};
+    // キャラ固有セリフ（npc-speech.js）があればそれを使う
+    var own = (typeof window !== "undefined" && window.NPC_SPEECH && c.id) ? window.NPC_SPEECH[c.id] : null;
+    if (own && Array.isArray(own[kind]) && own[kind].length) {
+      return own[kind][Math.floor(rand() * own[kind].length)];
+    }
+    // 旧kind名へのフォールバック対応
+    var KIND_ALIAS = { moneyUp: "good", happyUp: "good", skillUp: "good", luckUp: "good",
+      treasure: "good", moveForward: "good", gambleWin: "good", synergy: "good",
+      spend: "bad", moveBack: "bad", gambleLose: "bad", buyBuilding: "buy", idle: "default" };
+    if (KIND_ALIAS[kind]) kind = KIND_ALIAS[kind];
     // 決め台詞：開始・良い・ゴール・追い越しでたまに出る
     if (c.catchphrase && (kind === "start" || kind === "good" || kind === "goal" || kind === "overtake")) {
       var catchChance = kind === "start" ? 0.45 : 0.3;

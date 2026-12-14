@@ -1252,7 +1252,7 @@
           return;
         }
       }
-      if ((speechKind === "default" || speechKind === "good") &&
+      if ((speechKind === "idle" || speechKind === "moneyUp" || speechKind === "happyUp") &&
           posBefore <= life.position && npc.position > life.position && npc.position < last) {
         speechKind = "overtake";
       }
