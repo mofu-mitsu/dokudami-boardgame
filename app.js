@@ -2860,9 +2860,31 @@
     }
     document.querySelectorAll(".town-buy-btn").forEach((btn)=>{
       btn.addEventListener("click",()=>{
-        buyTownItem(btn.getAttribute("data-town-kind"),btn.getAttribute("data-town-id"));
+        confirmBuyTownItem(btn.getAttribute("data-town-kind"),btn.getAttribute("data-town-id"));
       });
     });
+  }
+  function confirmBuyTownItem(kind,id){
+    const isB=kind==="building";
+    const item=isB?LIFE_BUILDING_MAP[id]:LIFE_TREASURE_MAP[id];
+    if(!item||!canShopLifeNow())return;
+    let modal=$("townConfirmModal");
+    if(!modal){
+      modal=document.createElement("div");
+      modal.id="townConfirmModal";
+      modal.className="modal-backdrop town-confirm-backdrop";
+      modal.innerHTML='<div class="roulette-modal town-confirm-modal" role="dialog" aria-modal="true"><button class="modal-close" type="button" id="townConfirmClose" aria-label="閉じる">×</button><p class="eyebrow">CONFIRM</p><h2 id="townConfirmTitle"></h2><p id="townConfirmBody"></p><button class="primary-button" type="button" id="townConfirmYes"></button><button class="ghost-button" type="button" id="townConfirmNo">やめておく</button></div>';
+      document.body.appendChild(modal);
+      modal.addEventListener("click",(e)=>{if(e.target===modal)modal.hidden=true;});
+    }
+    const after=life.stats.g-item.cost;
+    $("townConfirmTitle").textContent=item.icon+" "+item.name;
+    $("townConfirmBody").textContent=(isB?"建てる？":"手に入れる？")+" "+fmtNum(item.cost)+"G（所持金 "+fmtNum(life.stats.g)+"G → "+fmtNum(after)+"G）／資産価値 "+fmtNum(item.value)+"G／"+fxSummaryText(item.fx);
+    $("townConfirmYes").textContent=isB?"建てる！":"手に入れる！";
+    $("townConfirmYes").onclick=()=>{modal.hidden=true;buyTownItem(kind,id);};
+    $("townConfirmNo").onclick=()=>{modal.hidden=true;};
+    $("townConfirmClose").onclick=()=>{modal.hidden=true;};
+    modal.hidden=false;
   }
   function buyTownItem(kind,id){
     if(!canShopLifeNow())return;

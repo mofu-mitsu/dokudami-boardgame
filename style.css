@@ -806,3 +806,5 @@ html,body,button,a,input,textarea,select,label,.board-cell{touch-action:manipula
   #lifeMissionBarTitle{grid-column:2;white-space:normal;word-break:keep-all}
   .mission-bar-text{grid-column:2}
 }
+.town-confirm-backdrop{z-index:30}
+.town-confirm-modal .primary-button{margin-top:14px}
