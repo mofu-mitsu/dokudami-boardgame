@@ -781,3 +781,5 @@ html,body,button,a,input,textarea,select,label,.board-cell{touch-action:manipula
 .result-modal{max-height:min(92dvh,92vh);overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
 /* 2. 建物を背景から浮かせる */
 .scenery-building{filter:drop-shadow(0 4px 6px #6b3d5438)}
+.chat-toast{pointer-events:none}
+.chat-toast .chat-toast-close{pointer-events:auto}
