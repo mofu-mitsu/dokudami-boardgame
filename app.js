@@ -883,6 +883,9 @@
     return {
       id: c.id, name: c.name, fullName: c.fullName || c.name, img: c.img,
       class: c.class, mbti: c.mbti || "", params: c.params || {},
+      catchphrase: c.catchphrase || "", dialect: c.dialect || "",
+      firstPerson: c.firstPerson || "", socionics: c.socionics || "",
+      enneagram: c.enneagram || "", personality: c.personality || "",
       position: 0, rolls: 0, skip: false, treasures: [], buildings: [],
       stats: { g: LIFE_STATS0.g, happy: LIFE_STATS0.happy, skill: LIFE_STATS0.skill, luck: LIFE_STATS0.luck },
       goalTurn: null
@@ -1074,7 +1077,7 @@
     setTimeout(dismiss, 4200);
   }
   function npcSpeech(npc, kind, opts) {
-    const line = window.NpcSolo.speechLine(kind, npc.params);
+    const line = window.NpcSolo.speechLine(kind, npc.params, null, npc);
     const el = $("npcSpeech");
     if (el) el.textContent = npc.name + "「" + line + "」";
     npcChatSay(npc, line, opts);

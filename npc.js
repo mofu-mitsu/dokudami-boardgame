@@ -266,13 +266,56 @@
     goal: ["到達。計画通り"],
     overtake: ["一歩先へ", "ペース配分通り"]
   };
-  function speechLine(kind, params, rng) {
+  // 方言の語尾（キャラDBの「方言」から。代表的なものだけ軽く効かせる）
+  var DIALECT_ENDING = [
+    [/大阪|関西|京都|近江|和歌山/, ["やん", "やで"]],
+    [/博多|北九州|佐賀|長崎|熊本|宮崎/, ["ばい", "たい"]],
+    [/広島/, ["じゃけん", "じゃ"]],
+    [/出雲|島根/, ["だがん", "だに"]],
+    [/金沢|富山/, ["やちゃ", "なが"]],
+    [/新潟|長野/, ["だの", "ずら"]],
+    [/阿波|伊予|四国/, ["じゃ", "やけん"]],
+    [/静岡|岐阜|三重/, ["やん", "やに"]]
+  ];
+  function dialectEnding(dialect, rand) {
+    if (!dialect) return "";
+    for (var i = 0; i < DIALECT_ENDING.length; i++) {
+      if (DIALECT_ENDING[i][0].test(dialect)) {
+        var list = DIALECT_ENDING[i][1];
+        return list[Math.floor(rand() * list.length)];
+      }
+    }
+    return "";
+  }
+  // キャラ固有セリフ：決め台詞（キャラDBの口調・決め台詞）を要所で出し、
+  // 一人称・方言・性格パラメータで通常セリフをその子らしく寄せる
+  function speechLine(kind, params, rng, char) {
     var rand = typeof rng === "function" ? rng : Math.random;
     var p = params || {};
+    var c = char || {};
+    // 決め台詞：開始・良い・ゴール・追い越しでたまに出る
+    if (c.catchphrase && (kind === "start" || kind === "good" || kind === "goal" || kind === "overtake")) {
+      var catchChance = kind === "start" ? 0.45 : 0.3;
+      if (rand() < catchChance) return c.catchphrase;
+    }
     var pool = (SPEECH[kind] || SPEECH.default).slice();
     if ((p.aggressiveness || 0) >= 75 && SPEECH_BOLD[kind]) pool = pool.concat(SPEECH_BOLD[kind]);
     if ((p.logic || 0) >= 75 && SPEECH_CALM[kind]) pool = pool.concat(SPEECH_CALM[kind]);
-    return pool[Math.floor(rand() * pool.length)];
+    if ((p.emotion || 0) >= 75 && SPEECH[kind]) pool = pool.concat(SPEECH[kind].slice(0, 2));
+    var line = pool[Math.floor(rand() * pool.length)];
+    // 一人称を効かせる（「私の城」系と、文頭に一人称を添える形）
+    var fp = c.firstPerson || "";
+    if (fp && fp !== "私") line = line.replace(/私/g, fp);
+    if (fp && (kind === "good" || kind === "bad" || kind === "goal") && rand() < 0.25 &&
+        line.indexOf(fp) !== 0) {
+      line = fp + "、" + line;
+    }
+    // 方言の語尾（感嘆・断定系の短いセリフにだけ付ける）
+    var ending = dialectEnding(c.dialect, rand);
+    if (ending && rand() < 0.5 && /[！。]$/.test(line) && line.length <= 14) {
+      line = line.replace(/[！。]$/, "") + ending + "！";
+    }
+    return line;
   }
 
   // プレイヤーのサイコロ可否：NPCがゴール済みかどうかは一切関係ない
