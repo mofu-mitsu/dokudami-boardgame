@@ -94,6 +94,39 @@
     try { localStorage.setItem("dokudamiGoalRule:" + m, val); } catch (e) {}
     return val;
   }
+  // ソロ設定：プレイヤー名／NPC対戦の終わり方／ランダム盤面（localStorage保存）
+  function playerName() {
+    try {
+      const v = (localStorage.getItem("dokudamiPlayerName") || "").trim().slice(0, 20);
+      return v || "あなた";
+    } catch (e) { return "あなた"; }
+  }
+  function setPlayerName(v) {
+    const name = String(v || "").trim().slice(0, 20);
+    try {
+      if (name) localStorage.setItem("dokudamiPlayerName", name);
+      else localStorage.removeItem("dokudamiPlayerName");
+    } catch (e) {}
+    return name || "あなた";
+  }
+  // 終了条件："lastOne"=最後の1人を残して終了（デフォルト）／"all"=全員ゴールまで
+  function npcEndRule() {
+    try { return localStorage.getItem("dokudamiNpcEndRule") === "all" ? "all" : "lastOne"; }
+    catch (e) { return "lastOne"; }
+  }
+  function setNpcEndRule(rule) {
+    const val = rule === "all" ? "all" : "lastOne";
+    try { localStorage.setItem("dokudamiNpcEndRule", val); } catch (e) {}
+    return val;
+  }
+  function randomBoardEnabled() {
+    try { return localStorage.getItem("dokudamiRandomBoard") !== "off"; }
+    catch (e) { return true; }
+  }
+  function setRandomBoardEnabled(on) {
+    try { localStorage.setItem("dokudamiRandomBoard", on ? "on" : "off"); } catch (e) {}
+    return !!on;
+  }
   function bounceBack(pos, last) { return pos>last ? last-(pos-last) : pos; }
   // ゴール着地計算。部屋モードでは部屋設定（goal_rule）に従い、
   // ソロプレイでは保存された soloGoalRule（既定は "exact"）に従う。
@@ -276,7 +309,7 @@
       { label: "新しい可愛い傘を買う（-400G / ❤️+5）", fx: { g: -400, happy: 5 }, result: "お気に入りの傘が見つかって逆にハッピー！" },
       { label: "レインコートで乗り切る（-150G）", fx: { g: -150 }, result: "出費を最小限におさえた！" }
     ], theme: "lavender", badge: "2択ハプニング", anim: "spend" },
-    { name: "ゲームで生きていく", icon: "🕹️", text: "ゲームの腕が認められて配信が大人気に！", fx: { skill: 10, happy: 5, g: 400 }, theme: "sky", badge: "⭐+10 / +400G", anim: "skill" },
+    { name: "ゲームで生きていく", icon: "🕹️", text: "ゲームの腕が認められて配信が大人気に！", fx: { skill: 10, happy: 5, g: 400 }, job: { name: "人気配信者", salary: 250 }, theme: "sky", badge: "⭐+10 / +400G", anim: "skill" },
     { name: "世界一周の旅に出る", icon: "✈️", text: "世界を回って見聞と感動が広がった", fx: { g: -800, happy: 20 }, theme: "pink", badge: "❤️+20", anim: "heart" },
     { name: "宇宙人にスカウトされる！", icon: "👽", text: "UFOに乗せてもらって一気にワープ！", move: 3, theme: "sky", badge: "3マス進む！", anim: "warp" },
     { name: "運命の出会い…♡", icon: "💘", text: "忘れられない素敵な出会いと小さなお守りをもらった", fx: { happy: 20 }, treasure: "cat_bell", theme: "pink", badge: "お宝＆❤️+20", anim: "treasure" },
@@ -291,7 +324,7 @@
     { name: "一生のんびりスローライフ", icon: "🦥", text: "森のベンチでお昼寝。四つ葉のしおりを見つけたよ", fx: { happy: 10, skill: -5 }, treasure: "clover_charm", theme: "mint", badge: "お宝＆❤️+10", anim: "treasure" },
     { name: "幽霊屋敷で肝試し…！", icon: "👻", text: "怖かったけど、度胸と笑い話が手に入った", fx: { luck: -10, happy: 10 }, theme: "lavender", badge: "❤️+10 / 🍀-10", anim: "curse" },
     { name: "別荘地セール！", icon: "🏡", text: "すてきな土地のセールを発見。投資してみる？", choice: [
-      { label: "思い切って購入する（-1,000G / ❤️+20）", fx: { g: -1000, happy: 20, luck: 5 }, result: "理想の暮らしに一歩近づいた！" },
+      { label: "思い切って購入する（-1,000G / ❤️+20／土地が資産に）", fx: { g: -1000, happy: 20, luck: 5 }, land: 1, result: "理想の暮らしに一歩近づいた！土地は資産になるよ" },
       { label: "今回は見送って貯金する（+200G）", fx: { g: 200 }, result: "堅実に資金をキープした！" }
     ], theme: "mint", badge: "2択", anim: "choice" },
     { name: "海外旅行へ！", icon: "🧳", text: "南の島の風に吹かれて心もピカピカ", fx: { g: -600, happy: 15 }, theme: "sky", badge: "❤️+15", anim: "heart" },
@@ -300,8 +333,8 @@
     { name: "宝くじが当たる！", icon: "🎫", text: "なんと宝くじが大当たり！", fx: { g: 1500, luck: -5 }, theme: "sunny", badge: "+1,500G", anim: "coin" },
     { name: "ドクダミ畑に迷い込む", icon: "🌿", text: "白い花が咲き誇るドクダミ畑で一休み", rest: true, theme: "lavender", badge: "1回休み", anim: "rest" },
     { name: "転職する", icon: "💼", text: "新しいキャリアのチャンス！どちらを選ぶ？", choice: [
-      { label: "ベンチャー企業（+1,000G / ❤️-10）", fx: { g: 1000, happy: -10 }, result: "忙しいけど収入大幅アップ！" },
-      { label: "のんびり企業（❤️+10 / +300G）", fx: { happy: 10, g: 300 }, result: "穏やかな毎日が始まった" }
+      { label: "ベンチャー企業（+1,000G / ❤️-10／給料日+400G）", fx: { g: 1000, happy: -10 }, job: { name: "ベンチャー企業", salary: 400 }, result: "忙しいけど収入大幅アップ！給料日が楽しみ" },
+      { label: "のんびり企業（❤️+10 / +300G／給料日+100G）", fx: { happy: 10, g: 300 }, job: { name: "のんびり企業", salary: 100 }, result: "穏やかな毎日が始まった。給料は控えめ" }
     ], theme: "sky", badge: "キャリア2択", anim: "choice" },
     { name: "猫カフェで癒やされる", icon: "🐈", text: "もふもふの猫たちに囲まれて至福の時間", fx: { happy: 10, g: -200 }, synergy: { building: "catland", fx: { happy: 10, luck: 5 }, note: "ねこねこランド連携で ❤️+10＆🍀+5！" }, theme: "pink", badge: "❤️+10", anim: "heart" },
     { name: "副業が当たる", icon: "💻", text: "副業の仕事がうまく回り始めた！", fx: { g: 700, skill: 5 }, synergy: { building: "atelier", fx: { g: 600 }, note: "アトリエ連携でさらに +600G！" }, theme: "sunny", badge: "+700G / ⭐+5", anim: "coin" },
@@ -348,15 +381,102 @@
     });
     return out;
   }
+  // ランダム盤面の抽選プールに入る新マス（お金を使う/増やすメリット系）
+  const LIFE_NEW_SPACES = [
+    { name: "給料日ボーナス", icon: "💴", text: "待ちに待った給料日！ボーナスも付いた", salary: true, theme: "sunny", badge: "給料ゲット", anim: "coin" },
+    { name: "投資チャレンジ", icon: "📈", text: "余ったお金を投資してみる？", choice: [
+      { label: "思い切って投資（-600G）", fx: { g: -600, luck: 5 }, result: "投資先が伸びて資産の勉強にもなった" },
+      { label: "貯金に回す（+200G）", fx: { g: 200 }, result: "堅実に貯金した" }
+    ], theme: "sky", badge: "2択", anim: "choice" },
+    { name: "家賃収入", icon: "🏠", text: "建てた建物や土地から家賃が入ってきた", rent: true, theme: "mint", badge: "家賃収入", anim: "coin" },
+    { name: "副業拡大", icon: "🚀", text: "副業が軌道に乗ってきた。どう広げる？", choice: [
+      { label: "事業化する（-500G／給料日+300G）", fx: { g: -500, skill: 5 }, job: { name: "副業経営者", salary: 300 }, result: "副業が本業級の収入になった！" },
+      { label: "今のペースで続ける（+400G）", fx: { g: 400, happy: 5 }, result: "無理なく副収入が続いている" }
+    ], theme: "sky", badge: "2択", anim: "choice" },
+    { name: "引っ越しアップグレード", icon: "🏡", text: "住み心地のいい部屋へ引っ越した", fx: { g: -400, happy: 15 }, theme: "mint", badge: "❤️+15", anim: "heart" },
+    { name: "資格更新＆昇給", icon: "📜", text: "資格を更新したら給料に反映された", fx: { skill: 8, g: 300 }, theme: "sky", badge: "⭐+8 / +300G", anim: "skill" },
+    { name: "株式の配当金", icon: "💹", text: "持っていた株から配当金が振り込まれた", fx: { g: 700 }, theme: "sunny", badge: "+700G", anim: "coin" },
+    { name: "フリマで売れる", icon: "🛒", text: "不用品をフリマに出したら飛ぶように売れた", fx: { g: 450, happy: 5 }, theme: "sunny", badge: "+450G", anim: "coin" },
+    { name: "スキル講座を受講", icon: "🎓", text: "気になっていた講座を受けてみた", choice: [
+      { label: "本気で学ぶ（-400G / ⭐+15）", fx: { g: -400, skill: 15 }, result: "スキルがぐんと伸びて給料にも効きそう" },
+      { label: "無料動画で済ます（⭐+5）", fx: { skill: 5 }, result: "ゆるく学んでリフレッシュ" }
+    ], theme: "lavender", badge: "2択", anim: "choice" },
+    { name: "土地セール再び", icon: "🌄", text: "値上がりしそうな土地のセール情報が来た", choice: [
+      { label: "土地を買う（-800G／土地が資産に）", fx: { g: -800, luck: 5 }, land: 1, result: "土地オーナーになった！資産が増えた" },
+      { label: "見送る（❤️+5）", fx: { happy: 5 }, result: "今回は様子見にした" }
+    ], theme: "mint", badge: "2択", anim: "choice" },
+    { name: "ボーナス支給", icon: "🎁", text: "頑張りが認められてボーナスが出た！", fx: { g: 900, happy: 10 }, theme: "sunny", badge: "+900G", anim: "coin" },
+    { name: "お店を開く", icon: "🏪", text: "小さなお店を開くチャンスが来た", choice: [
+      { label: "開業する（-700G／給料日+350G）", fx: { g: -700, happy: 10 }, job: { name: "お店のオーナー", salary: 350 }, result: "自分のお店がオープンした！" },
+      { label: "まだ早いと見送る（+200G）", fx: { g: 200 }, result: "資金を温存した" }
+    ], theme: "pink", badge: "2択", anim: "choice" }
+  ];
+  // ランダム盤面：中間マスをプールから抽選する（START/GOAL固定）。
+  // 抽選結果は localStorage に保存し、再開しても同じ盤面を維持する。
+  function randomBoardKey(size) { return "dokudamiLifeRandomBoard:" + size; }
+  function shuffleArr(arr) {
+    const a = arr.slice();
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const t = a[i]; a[i] = a[j]; a[j] = t;
+    }
+    return a;
+  }
+  function generateRandomBoardNames(size) {
+    const need = size - 2;
+    const pool = shuffleArr(LIFE_BASE.slice(1, -1).concat(LIFE_EXTRA, LIFE_NEW_SPACES));
+    const caps = { rest: 3, moveBack: 2, again: 2, dice: 3, choice: 9 };
+    const counts = { rest: 0, moveBack: 0, again: 0, dice: 0, choice: 0 };
+    const picked = [];
+    const kindOf = (sp) => sp.rest ? "rest" : (typeof sp.move === "number" && sp.move < 0) ? "moveBack"
+      : sp.again ? "again" : sp.dice ? "dice" : sp.choice ? "choice" : "";
+    pool.forEach((sp) => {
+      if (picked.length >= need) return;
+      const k = kindOf(sp);
+      if (k && counts[k] >= caps[k]) return;
+      if (k) counts[k]++;
+      picked.push(sp.name);
+    });
+    // 上限で足りなければ残りから補充する
+    if (picked.length < need) {
+      pool.forEach((sp) => {
+        if (picked.length < need && picked.indexOf(sp.name) < 0) picked.push(sp.name);
+      });
+    }
+    return shuffleArr(picked).slice(0, need);
+  }
+  function newRandomBoard(size) {
+    const sz = size || soloLifeSize();
+    try { localStorage.setItem(randomBoardKey(sz), JSON.stringify(generateRandomBoardNames(sz))); } catch (e) {}
+    Object.keys(lifeSpacesCache).forEach((k) => { delete lifeSpacesCache[k]; });
+  }
+  function randomBoardSpaces(size) {
+    let names = null;
+    try { names = JSON.parse(localStorage.getItem(randomBoardKey(size)) || "null"); } catch (e) { names = null; }
+    if (!Array.isArray(names) || names.length !== size - 2) {
+      names = generateRandomBoardNames(size);
+      try { localStorage.setItem(randomBoardKey(size), JSON.stringify(names)); } catch (e) {}
+    }
+    const byName = {};
+    LIFE_BASE.concat(LIFE_EXTRA, LIFE_NEW_SPACES).forEach((sp) => { byName[sp.name] = sp; });
+    const mid = names.map((n) => byName[n]).filter(Boolean);
+    if (mid.length !== size - 2) return buildLifeSpaces(size);
+    return [LIFE_BASE[0]].concat(mid, [LIFE_BASE[LIFE_BASE.length - 1]]);
+  }
   // 旧盤面（10マス）は従来の lifeSpaces をそのままオブジェクト化して使う
   const LIFE_LEGACY = lifeSpaces.map((s) => ({ name: s[0], icon: s[1], text: s[2] }));
   const lifeSpacesCache = {};
   function lifeSpacesNow() {
     const size = lifeBoardSize();
-    if (!lifeSpacesCache[size]) {
-      lifeSpacesCache[size] = size === 10 ? LIFE_LEGACY : buildLifeSpaces(size);
+    let inRoom = false;
+    try { inRoom = roomActive() || roomLinkPending(); } catch (e) { inRoom = false; }
+    const useRandom = size !== 10 && !inRoom && randomBoardEnabled();
+    const key = size + (useRandom ? ":random" : ":fixed");
+    if (!lifeSpacesCache[key]) {
+      lifeSpacesCache[key] = size === 10 ? LIFE_LEGACY
+        : useRandom ? randomBoardSpaces(size) : buildLifeSpaces(size);
     }
-    return lifeSpacesCache[size];
+    return lifeSpacesCache[key];
   }
   // くねくね一本道の座標生成（6列グリッド互換用＋自由曲線座標用）
   const LIFE_WAVE_SPANS = [[1, 6], [6, 2], [2, 6], [6, 1], [1, 5], [5, 1]];
@@ -458,11 +578,27 @@
     const c999 = (v) => Math.max(0, Math.min(999, num(v)));
     return { g: Math.max(0, num(src.g)), happy: c999(src.happy), skill: c999(src.skill), luck: c999(src.luck) };
   }
-  function calcLifeAsset(stats, buildings, treasures) {
+  const LIFE_LAND_VALUE = 1500;
+  function calcLifeAsset(stats, buildings, treasures, land) {
     let total = (stats && typeof stats.g === "number") ? stats.g : 0;
     (buildings || []).forEach((id) => { if (LIFE_BUILDING_MAP[id]) total += LIFE_BUILDING_MAP[id].value; });
     (treasures || []).forEach((id) => { if (LIFE_TREASURE_MAP[id]) total += LIFE_TREASURE_MAP[id].value; });
+    total += (land || 0) * LIFE_LAND_VALUE;
     return total;
+  }
+  function lifeSalaryAmount(stats, job) {
+    if (window.NpcSolo && window.NpcSolo.salaryAmount) return window.NpcSolo.salaryAmount(stats, job);
+    return 200 + ((stats && stats.skill) || 0) * 10 + ((job && job.salary) || 0);
+  }
+  function lifeLuckThreshold(base, luck) {
+    if (window.NpcSolo && window.NpcSolo.luckThreshold) return window.NpcSolo.luckThreshold(base, luck);
+    let t = base || 4;
+    if ((luck || 0) >= 35) t -= 1; else if ((luck || 0) < 5) t += 1;
+    return Math.max(2, Math.min(6, t));
+  }
+  function lifeLuckEvent(luck) {
+    if (window.NpcSolo && window.NpcSolo.luckEvent) return window.NpcSolo.luckEvent(luck);
+    return null;
   }
   // マス効果（fx）を自分のステータスへ反映し、変化の説明リストを返す
   function applyLifeFx(fx) {
@@ -520,13 +656,39 @@
     const is60 = lifeBoardSize() > 45;
     const vbH = is60 ? 1180 : 980;
     const spots = lifeBuildingSpots(is60);
-    const owned = new Set(life.buildings || []);
+    // 所有者：プレイヤー＋NPC（NPCが建てた建物もマップに出す）
+    const buildingOwners = (id) => {
+      const owners = [];
+      if ((life.buildings || []).includes(id)) owners.push({ name: playerName(), img: "", isPlayer: true });
+      try {
+        if (npcGame.active && !roomActive()) {
+          npcGame.npcs.forEach((n) => {
+            if ((n.buildings || []).includes(id)) owners.push({ name: n.name, img: n.img, isPlayer: false });
+          });
+        }
+      } catch (e) {}
+      return owners;
+    };
+    const ownerFacesSvg = (owners) => {
+      if (!owners.length) return "";
+      const startX = 82 - owners.length * 19;
+      const faces = owners.map((o, i) => {
+        const x = startX + i * 19;
+        const title = `<title>${String(o.name).replace(/[&<>"]/g, "")}の建物</title>`;
+        if (o.isPlayer || !o.img || !window.NpcSolo) {
+          return `<g transform="translate(${x},-58)">${title}<circle cx="9" cy="9" r="10" fill="#fff" stroke="#e6bfd2" stroke-width="1.6"/><text x="9" y="13.5" text-anchor="middle" font-size="11">🐱</text></g>`;
+        }
+        return `<g transform="translate(${x},-58)">${title}<circle cx="9" cy="9" r="10" fill="#fff" stroke="#e6bfd2" stroke-width="1.6"/><image href="${window.NpcSolo.npcImgUrl(o.img)}" x="-1" y="-1" width="20" height="20" preserveAspectRatio="xMidYMid slice"/></g>`;
+      }).join("");
+      return `<g class="scenery-owners">${faces}</g>`;
+    };
     const lotOr = (id, label, svgBody) => {
       const sp = spots[id];
       const animCls = recentBuiltId === id ? " just-built" : "";
-      if (owned.has(id)) {
+      const owners = buildingOwners(id);
+      if (owners.length) {
         if (buildingImgState[id] === "ok") {
-          return `<g class="scenery-building${animCls}" transform="translate(${sp.x},${sp.y})"><image href="buildings/building-${id}.png" x="-18" y="-52" width="100" height="95" preserveAspectRatio="xMidYMax meet"/></g>`;
+          return `<g class="scenery-building${animCls}" transform="translate(${sp.x},${sp.y})"><image href="buildings/building-${id}.png" x="-18" y="-52" width="100" height="95" preserveAspectRatio="xMidYMax meet"/>${ownerFacesSvg(owners)}</g>`;
         }
         if (!buildingImgState[id]) {
           buildingImgState[id] = "loading";
@@ -535,7 +697,7 @@
           probe.onerror = () => { buildingImgState[id] = "ng"; };
           probe.src = `buildings/building-${id}.png`;
         }
-        return `<g class="scenery-building${animCls}" transform="translate(${sp.x},${sp.y})">${svgBody}</g>`;
+        return `<g class="scenery-building${animCls}" transform="translate(${sp.x},${sp.y})">${svgBody}${ownerFacesSvg(owners)}</g>`;
       }
       return `<g class="scenery-lot" transform="translate(${sp.x},${sp.y})" opacity="0.72"><ellipse cx="32" cy="40" rx="40" ry="10" fill="#ffffffd8" stroke="#d1a6bd" stroke-dasharray="4 3" stroke-width="1.5"/><text x="32" y="43" text-anchor="middle" font-size="10" fill="#6b3e56" font-weight="800">🌱 ${label}</text></g>`;
     };
@@ -837,7 +999,7 @@
       const you=document.createElement("span");
       you.className="piece-marker piece-0 me"+(npcGame.phase==="player"&&!npcGame.finished?" turn":"");
       you.textContent="🐱";
-      you.title="あなた";
+      you.title=playerName();
       addPiece(life.position,you);
       npcGame.npcs.forEach((n,i)=>{
         const m=document.createElement("span");
@@ -865,7 +1027,7 @@
     requestAnimationFrame(()=>drawRoute(board));
   }
   const job = {position:0,busy:false,skip:false,rolls:0};
-  const life = {position:0,busy:false,rolls:0,skip:false,treasures:[],buildings:[],stats:{g:LIFE_STATS0.g,happy:LIFE_STATS0.happy,skill:LIFE_STATS0.skill,luck:LIFE_STATS0.luck}};
+  const life = {position:0,busy:false,rolls:0,skip:false,treasures:[],buildings:[],land:0,job:null,stats:{g:LIFE_STATS0.g,happy:LIFE_STATS0.happy,skill:LIFE_STATS0.skill,luck:LIFE_STATS0.luck}};
   // ==== NPCソロモード（人生バグってます。のみ。ドクダミすごろく側は対象外） ====
   // 選択したNPCは localStorage の dokudamiNpcIds で index -> life へ引き継ぐ。
   // NPCが先にゴールしてもプレイヤーのサイコロは止めない（12/9の部屋バグ再発防止）。
@@ -886,7 +1048,7 @@
       gender: c.gender || "", catchphrase: c.catchphrase || "", dialect: c.dialect || "",
       firstPerson: c.firstPerson || "", socionics: c.socionics || "",
       enneagram: c.enneagram || "", personality: c.personality || "",
-      position: 0, rolls: 0, skip: false, treasures: [], buildings: [],
+      position: 0, rolls: 0, skip: false, treasures: [], buildings: [], land: 0, job: null,
       stats: { g: LIFE_STATS0.g, happy: LIFE_STATS0.happy, skill: LIFE_STATS0.skill, luck: LIFE_STATS0.luck },
       goalTurn: null
     };
@@ -902,7 +1064,8 @@
         finished: npcGame.finished,
         npcs: npcGame.npcs.map((n) => ({
           id: n.id, position: n.position, rolls: n.rolls, skip: n.skip,
-          treasures: n.treasures, buildings: n.buildings, stats: n.stats, goalTurn: n.goalTurn
+          treasures: n.treasures, buildings: n.buildings, land: n.land || 0, job: n.job || null,
+          stats: n.stats, goalTurn: n.goalTurn
         }))
       }));
     } catch (e) {}
@@ -932,8 +1095,9 @@
     npcGame.freshPending = fresh;
     if (fresh) {
       // 選択画面から来た直後は全員STARTから。保存済みソロ状態の復元は下で抑止する
+      if (randomBoardEnabled()) newRandomBoard(lifeBoardSize());
       life.position = 0; life.rolls = 0; life.skip = false;
-      life.treasures = []; life.buildings = [];
+      life.treasures = []; life.buildings = []; life.land = 0; life.job = null;
       life.stats = { g: LIFE_STATS0.g, happy: LIFE_STATS0.happy, skill: LIFE_STATS0.skill, luck: LIFE_STATS0.luck };
       try { localStorage.removeItem(window.NpcSolo.NPC_FRESH_KEY); } catch (e) {}
     } else {
@@ -950,6 +1114,8 @@
             n.skip = !!sn.skip;
             n.treasures = Array.isArray(sn.treasures) ? sn.treasures.slice() : [];
             n.buildings = Array.isArray(sn.buildings) ? sn.buildings.slice() : [];
+            n.land = sn.land | 0;
+            n.job = sn.job && sn.job.name ? { name: sn.job.name, salary: sn.job.salary | 0 } : null;
             if (sn.stats) n.stats = clampLifeStats(Object.assign({}, LIFE_STATS0, sn.stats));
             n.goalTurn = typeof sn.goalTurn === "number" ? sn.goalTurn : null;
           });
@@ -991,6 +1157,15 @@
   function npcAllGoaled() {
     return npcPlayerGoaled() && npcGame.npcs.every((n) => n.position >= lifeLast());
   }
+  // 終了判定：デフォルトは最後の1人を残して終了（未ゴールは位置→資産で順位付け）
+  function npcShouldFinish() {
+    const total = 1 + npcGame.npcs.length;
+    if (total < 2) return npcAllGoaled();
+    const last = lifeLast();
+    const goaled = (npcPlayerGoaled() ? 1 : 0) + npcGame.npcs.filter((n) => n.position >= last).length;
+    if (window.NpcSolo && window.NpcSolo.shouldFinish) return window.NpcSolo.shouldFinish(goaled, total, npcEndRule());
+    return npcEndRule() === "all" ? goaled >= total : goaled >= total - 1;
+  }
   // プレイヤーのサイコロ可否は「自分のゴール」と「NPCの手番中」だけで決める。
   // NPCがゴール済みでも絶対にグレーアウトしない。
   function npcSyncRollButtons() {
@@ -1017,7 +1192,7 @@
         face.alt = "";
         head.appendChild(face);
       }
-      head.appendChild(document.createTextNode(o.mine ? "あなた" : (npc ? npc.name : "NPC")));
+      head.appendChild(document.createTextNode(o.mine ? playerName() : (npc ? npc.name : "NPC")));
       const text = document.createElement("span");
       text.className = "chat-body";
       text.textContent = line;
@@ -1049,6 +1224,11 @@
       face.className = "npc-toast-face";
       face.src = window.NpcSolo.npcImgUrl(npc.img);
       face.alt = "";
+      head.appendChild(face);
+    } else {
+      const face = document.createElement("span");
+      face.className = "npc-toast-face npc-toast-face-you";
+      face.textContent = "🐱";
       head.appendChild(face);
     }
     const who = document.createElement("span");
@@ -1111,7 +1291,7 @@
     const last = lifeLast();
     list.innerHTML = "";
     const rows = [{
-      name: "あなた", img: "", position: life.position, stats: life.stats,
+      name: playerName(), img: "", position: life.position, stats: life.stats,
       goaled: npcPlayerGoaled(), isPlayer: true, current: npcGame.phase === "player" && !npcGame.finished
     }].concat(npcGame.npcs.map((n, i) => ({
       name: n.name, img: n.img, position: n.position, stats: n.stats,
@@ -1124,8 +1304,9 @@
       const face = r.img
         ? `<img class="npc-status-face" src="${window.NpcSolo.npcImgUrl(r.img)}" alt="">`
         : `<span class="npc-status-face npc-status-face-you" aria-hidden="true">🐱</span>`;
+      const escName = String(r.name).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
       li.innerHTML = face +
-        `<span class="npc-status-name">${r.name}${r.goaled ? " 🏁" : ""}</span>` +
+        `<span class="npc-status-name">${escName}${r.goaled ? " 🏁" : ""}</span>` +
         `<span class="npc-status-meta">${r.goaled ? "GOAL" : "マス " + r.position + " / " + last}・${fmtNum(r.stats.g)}G</span>`;
       list.appendChild(li);
     });
@@ -1143,8 +1324,8 @@
     if ($("turnSpotlightIcon")) $("turnSpotlightIcon").textContent = npcGame.finished ? "🏁" : (mine ? "🎲" : "👥");
     if ($("turnSpotlightTitle")) {
       $("turnSpotlightTitle").textContent = npcGame.finished
-        ? "全員ゴール！結果発表だよ"
-        : (mine ? "あなたのターン！" : (cur ? cur.name + "のターン" : "NPCのターン"));
+        ? "対戦終了！結果発表だよ"
+        : (mine ? playerName() + "のターン！" : (cur ? cur.name + "のターン" : "NPCのターン"));
     }
     if ($("turnSpotlightSub")) {
       $("turnSpotlightSub").textContent = npcGame.finished
@@ -1171,7 +1352,7 @@
       npcGame.playerGoalTurn = npcGame.turnSeq;
     }
     npcSaveState();
-    if (npcAllGoaled()) { npcFinishGame(); return; }
+    if (npcShouldFinish()) { npcFinishGame(); return; }
     npcGame.phase = "npc";
     npcSyncRollButtons();
     npcRenderStatus();
@@ -1180,12 +1361,13 @@
   }
   function npcRunTurns(idx) {
     if (!npcActive() || npcGame.finished) return;
+    if (npcShouldFinish()) { npcFinishGame(); return; }
     const last = lifeLast();
     // ゴール済みNPCは飛ばす。プレイヤーがゴール済みでもNPC全員が終わるまで回す
     while (idx < npcGame.npcs.length && npcGame.npcs[idx].position >= last) idx++;
     if (idx >= npcGame.npcs.length) {
       npcGame.currentIdx = -1;
-      if (npcAllGoaled()) { npcFinishGame(); return; }
+      if (npcShouldFinish()) { npcFinishGame(); return; }
       if (npcPlayerGoaled()) {
         // プレイヤーはゴール済み、NPCがまだ残っている：次の周もNPCだけ進める
         npcGame.timer = setTimeout(() => npcRunTurns(0), 550);
@@ -1232,6 +1414,11 @@
       if (npc.position >= last) {
         if (npc.goalTurn === null) npc.goalTurn = npcGame.turnSeq;
         detail += " 🏁ゴール！";
+        if (window.NpcSolo.isSalaryRoll && window.NpcSolo.isSalaryRoll(npc.rolls)) {
+          const pay = window.NpcSolo.salaryAmount(npc.stats, npc.job);
+          npc.stats.g += pay;
+          detail += " 💴給料日+" + fmtNum(pay) + "G";
+        }
         speechKind = "goal";
       } else if (space) {
         const res = window.NpcSolo.resolveNpcSpace(npc, space, {
@@ -1276,17 +1463,17 @@
     npcSyncRollButtons();
     const last = lifeLast();
     const participants = [{
-      idx: 0, name: "あなた", img: "", isPlayer: true,
+      idx: 0, name: playerName(), img: "", isPlayer: true,
       position: life.position, rolls: life.rolls, stats: life.stats,
-      asset: calcLifeAsset(life.stats, life.buildings, life.treasures),
+      asset: calcLifeAsset(life.stats, life.buildings, life.treasures, life.land),
       goaled: npcPlayerGoaled(), goalTurn: npcGame.playerGoalTurn,
-      buildings: life.buildings, treasures: life.treasures
+      buildings: life.buildings, treasures: life.treasures, land: life.land || 0
     }].concat(npcGame.npcs.map((n, i) => ({
       idx: i + 1, name: n.name, img: n.img, isPlayer: false,
       position: n.position, rolls: n.rolls, stats: n.stats,
-      asset: calcLifeAsset(n.stats, n.buildings, n.treasures),
+      asset: calcLifeAsset(n.stats, n.buildings, n.treasures, n.land),
       goaled: n.position >= last, goalTurn: n.goalTurn,
-      buildings: n.buildings, treasures: n.treasures
+      buildings: n.buildings, treasures: n.treasures, land: n.land || 0
     })));
     const rows = window.NpcSolo.rankingRows(participants);
     const titles = {};
@@ -1298,6 +1485,58 @@
       });
       if (bestIdx >= 0) titles[bestIdx] = titles[bestIdx] ? titles[bestIdx] + " ・ " + pair[1] : pair[1];
     });
+    // 豪華ゴール画面: 勝者バナー＋表彰台
+    const winnerEl = $("resultWinner");
+    if (winnerEl && rows.length) {
+      const w = rows[0];
+      winnerEl.innerHTML = "";
+      const crown = document.createElement("div");
+      crown.className = "result-crown";
+      crown.textContent = "👑";
+      winnerEl.appendChild(crown);
+      if (w.img) {
+        const im = document.createElement("img");
+        im.className = "result-winner-face";
+        im.src = window.NpcSolo.npcImgUrl(w.img);
+        im.alt = "";
+        winnerEl.appendChild(im);
+      } else {
+        const cat = document.createElement("div");
+        cat.className = "result-winner-face result-winner-cat";
+        cat.textContent = "🐱";
+        winnerEl.appendChild(cat);
+      }
+      const wname = document.createElement("div");
+      wname.className = "result-winner-name";
+      wname.textContent = w.name + (w.isPlayer && w.name !== "あなた" ? "（あなた）" : "") + " の優勝！";
+      winnerEl.appendChild(wname);
+      const wscore = document.createElement("div");
+      wscore.className = "result-winner-score";
+      wscore.textContent = "総合スコア " + fmtNum(w.score) + " 点";
+      winnerEl.appendChild(wscore);
+    }
+    const podiumEl = $("resultPodium");
+    if (podiumEl) {
+      podiumEl.innerHTML = "";
+      const order = [1, 0, 2].filter((i) => rows[i]);
+      order.forEach((i) => {
+        const r = rows[i];
+        const col = document.createElement("div");
+        col.className = "podium-col podium-" + (i + 1);
+        const face = document.createElement(r.img ? "img" : "div");
+        face.className = "podium-face";
+        if (r.img) { face.src = window.NpcSolo.npcImgUrl(r.img); face.alt = ""; }
+        else face.textContent = "🐱";
+        const nm = document.createElement("div");
+        nm.className = "podium-name";
+        nm.textContent = r.name;
+        const bar = document.createElement("div");
+        bar.className = "podium-bar";
+        bar.textContent = ["🥇 1位", "🥈 2位", "🥉 3位"][i];
+        col.appendChild(face); col.appendChild(nm); col.appendChild(bar);
+        podiumEl.appendChild(col);
+      });
+    }
     const list = $("resultList");
     if (list) {
       list.innerHTML = "";
@@ -1315,17 +1554,18 @@
           name.appendChild(im);
         }
         name.appendChild(document.createTextNode(
-          (medals[i] || ((i + 1) + "位")) + " " + (r.isPlayer ? "🐱 " : "") + r.name + (r.isPlayer ? "（あなた）" : "")));
+          (medals[i] || ((i + 1) + "位")) + " " + (r.isPlayer ? "🐱 " : "") + r.name + (r.isPlayer && r.name !== "あなた" ? "（あなた）" : "")));
         const detail = document.createElement("span");
         detail.className = "result-detail";
-        detail.textContent = r.goaled ? `ゴール！ サイコロ ${r.rolls} 回` : `マス ${r.position} ・ サイコロ ${r.rolls} 回`;
+        detail.textContent = (r.goaled ? `🏁${r.arrivalRank}着ゴール！ サイコロ ${r.rolls} 回` : `マス ${r.position} ・ サイコロ ${r.rolls} 回`) +
+          ` ／ 総合スコア ${fmtNum(r.score)}点（資産${fmtNum(r.asset)}＋到着ボーナス${fmtNum(r.arrivalBonus)}）`;
         li.appendChild(name);
         li.appendChild(detail);
         if (r.stats) {
           const statsLine = document.createElement("span");
           statsLine.className = "result-detail";
-          const colInfo = (r.buildings.length || r.treasures.length)
-            ? ` ／ 🏛️${r.buildings.length} 💎${r.treasures.length}（総資産 ${fmtNum(r.asset)}G）` : "";
+          const colInfo = ` ／ 🏛️${r.buildings.length} 💎${r.treasures.length}` +
+            ((r.land || 0) ? ` 🏡土地${r.land}` : "") + `（総資産 ${fmtNum(r.asset)}G）`;
           statsLine.textContent = `💰${fmtNum(r.stats.g)}G ❤${r.stats.happy} ⭐${r.stats.skill} 🍀${r.stats.luck}` + colInfo + (titles[r.idx] ? ` ／ ${titles[r.idx]}` : "");
           li.appendChild(statsLine);
         }
@@ -1359,7 +1599,7 @@
   function endLifeRoomTurn(){
     const v=roomView();
     if(!roomActive()||(v&&v.game_over))return;
-    if(roomMyTurn())window.DokudamiRoom.move({position:life.position,rolls:life.rolls,skip:life.skip,stats:life.stats,treasures:life.treasures,buildings:life.buildings}).catch(()=>{});
+    if(roomMyTurn())window.DokudamiRoom.move({position:life.position,rolls:life.rolls,skip:life.skip,stats:life.stats,treasures:life.treasures,buildings:life.buildings,land:life.land||0,job:life.job||null}).catch(()=>{});
   }
   let lastTurnBannerKey = "";
   let turnPopTimer = null;
@@ -1445,6 +1685,8 @@
         life.skip=!!me.state.skip;
         if(Array.isArray(me.state.treasures))life.treasures=me.state.treasures.slice();
         if(Array.isArray(me.state.buildings))life.buildings=me.state.buildings.slice();
+        life.land=me.state.land|0;
+        life.job=me.state.job&&me.state.job.name?{name:me.state.job.name,salary:me.state.job.salary|0}:null;
         if(me.state.stats)life.stats=clampLifeStats(Object.assign({},LIFE_STATS0,me.state.stats));
         updateLife();
       }
@@ -1480,7 +1722,8 @@
         stats: stats,
         buildings: buildings,
         treasures: treasures,
-        asset: stats ? calcLifeAsset(stats, buildings, treasures) : 0,
+        asset: stats ? calcLifeAsset(stats, buildings, treasures, st.land|0) : 0,
+        land: st.land|0,
         goaled: pos >= last,
         goalTurn: typeof st.goal_turn === "number" ? st.goal_turn : null
       };
@@ -1562,9 +1805,8 @@
         if (r.stats) {
           const statsLine = document.createElement("span");
           statsLine.className = "result-detail";
-          const colInfo = (r.buildings.length || r.treasures.length)
-            ? ` ／ 🏛️${r.buildings.length} 💎${r.treasures.length}（総資産 ${fmtNum(r.asset)}G）`
-            : "";
+          const colInfo = ` ／ 🏛️${r.buildings.length} 💎${r.treasures.length}` +
+            ((r.land||0) ? ` 🏡土地${r.land}` : "") + `（総資産 ${fmtNum(r.asset)}G）`;
           statsLine.textContent = `💰${fmtNum(r.stats.g)}G ❤${r.stats.happy} ⭐${r.stats.skill} 🍀${r.stats.luck}` + colInfo + (titles[r.idx] ? ` ／ ${titles[r.idx]}` : "");
           li.appendChild(statsLine);
         }
@@ -2074,10 +2316,15 @@
     if(!space)return;
     const fxTheme=inferSpaceFxTheme(space, life.position, last);
     if(life.position===last){
+      if(life.rolls>0&&life.rolls%5===0&&!roomActive()){
+        const pay=lifeSalaryAmount(life.stats,life.job);
+        applyLifeFx({g:pay});
+        pushLifeRecentEvent("💴","給料日！",playerName()+"に給料 +"+fmtNum(pay)+"G");
+      }
       const bCount=(life.buildings||[]).length;
       const tCount=(life.treasures||[]).length;
-      const asset=calcLifeAsset(life.stats,life.buildings,life.treasures);
-      const extra=(bCount||tCount)?`（総資産 ${fmtNum(asset)}G ／ 🏛️建物${bCount}・💎お宝${tCount}）`:"";
+      const asset=calcLifeAsset(life.stats,life.buildings,life.treasures,life.land);
+      const extra=`（総資産 ${fmtNum(asset)}G ／ 🏛️建物${bCount}・💎お宝${tCount}`+((life.land||0)?`・🏡土地${life.land}`:"")+"）";
       const t="ゴール！自分らしい人生を楽しもう！"+extra;
       setLifeEvent(space.name,t);
       if($("lifeGuideText"))$("lifeGuideText").textContent="ゴールおめでとう！これまでの歩みとマイタウンを振り返ろう✨";
@@ -2087,7 +2334,34 @@
       return;
     }
     const notes=[];
+    // 給料日：5回振るごと（職種とスキルで金額が変わる）
+    if(life.rolls>0&&life.rolls%5===0&&!roomActive()){
+      const pay=lifeSalaryAmount(life.stats,life.job);
+      notes.push.apply(notes,applyLifeFx({g:pay}));
+      notes.push("💴 給料日！"+(life.job?"（"+life.job.name+"の給料）":"")+" +"+fmtNum(pay)+"G");
+      pushLifeRecentEvent("💴","給料日！",playerName()+"に給料 +"+fmtNum(pay)+"G"+(life.job?"（"+life.job.name+"）":""));
+      if(npcActive()){ npcChatSay(null,"💴 給料日！ +"+fmtNum(pay)+"G",{mine:true}); npcShowToast({name:playerName(),img:""},"💴 給料日！ +"+fmtNum(pay)+"G"); }
+    }
     if(space.fx)notes.push.apply(notes,applyLifeFx(space.fx));
+    if(space.job){
+      life.job={name:space.job.name,salary:space.job.salary||0};
+      notes.push("💼 職業は「"+life.job.name+"」になった（給料日+"+life.job.salary+"G）");
+    }
+    if(space.salary){
+      const bonusPay=lifeSalaryAmount(life.stats,life.job);
+      notes.push.apply(notes,applyLifeFx({g:bonusPay}));
+      notes.push("💴 給料＆ボーナス！ +"+fmtNum(bonusPay)+"G");
+    }
+    if(space.rent){
+      const rentAmt=(life.buildings||[]).length*150+(life.land||0)*100;
+      if(rentAmt>0){
+        notes.push.apply(notes,applyLifeFx({g:rentAmt}));
+        notes.push("🏠 家賃・土地収入！ +"+fmtNum(rentAmt)+"G");
+      }else{
+        notes.push.apply(notes,applyLifeFx({happy:3}));
+        notes.push("🏠 建物や土地があると家賃収入が入るよ");
+      }
+    }
     if(space.treasure){
       const trNote=grantTreasure(space.treasure);
       if(trNote)notes.push(trNote);
@@ -2103,6 +2377,10 @@
       if(life.position===last)notes.push("ゴールにたどり着いた！");
     }
     if(space.rest){life.skip=true;notes.push("次のターンは1回休み");}
+    if(!roomActive()){
+      const le=lifeLuckEvent(life.stats.luck);
+      if(le){ notes.push(le.text); notes.push.apply(notes,applyLifeFx(le.fx)); }
+    }
     let text=space.text;
     if(notes.length)text=text+"（"+notes.join("／")+"）";
     setLifeEvent(space.name,text);
@@ -2148,6 +2426,14 @@
       btn.textContent=ch.label;
       btn.addEventListener("click",()=>{
         const notes=applyLifeFx(ch.fx);
+        if(ch.land){
+          life.land=(life.land||0)+ch.land;
+          notes.push("🏡 土地を手に入れた！（資産+"+fmtNum(ch.land*LIFE_LAND_VALUE)+"G）");
+        }
+        if(ch.job){
+          life.job={name:ch.job.name,salary:ch.job.salary||0};
+          notes.push("💼 職業は「"+life.job.name+"」になった（給料日+"+life.job.salary+"G）");
+        }
         updateLife();
         const t=(ch.result||"")+(notes.length?"（"+notes.join("／")+"）":"");
         setLifeEvent(space.name,t);
@@ -2188,10 +2474,11 @@
       btn.disabled=true;
       const n=Math.floor(Math.random()*6)+1; // 追加のサイコロは手数 rolls に数えない
       tumbleDice($("lifeModalDice"),n,()=>{
-        const win=n>=(space.dice.threshold||4);
+        const threshold=roomActive()?(space.dice.threshold||4):lifeLuckThreshold(space.dice.threshold||4,life.stats.luck);
+        const win=n>=threshold;
         const notes=applyLifeFx(win?space.dice.winFx:space.dice.loseFx);
         updateLife();
-        const t=(win?space.dice.winText:space.dice.loseText)+"（"+n+"が出た"+(notes.length?"／"+notes.join("／"):"")+"）";
+        const t=(win?space.dice.winText:space.dice.loseText)+"（"+n+"が出た／"+threshold+"以上で成功"+(threshold!==(space.dice.threshold||4)?"・運の影響":"")+(notes.length?"／"+notes.join("／"):"")+"）";
         setLifeEvent(space.name,t);
         if($("lifeMissionText"))$("lifeMissionText").textContent=t;
         if($("lifeGuideText"))$("lifeGuideText").textContent=t;
@@ -2243,7 +2530,7 @@
     const total=bList.length+tList.length;
     const maxItems=LIFE_BUILDINGS.length+LIFE_TREASURES.length;
     if($("collectionCountBadge"))$("collectionCountBadge").textContent=String(total);
-    if($("lifeAssetText"))$("lifeAssetText").textContent="総資産 "+fmtNum(calcLifeAsset(life.stats,bList,tList))+" G";
+    if($("lifeAssetText"))$("lifeAssetText").textContent="総資産 "+fmtNum(calcLifeAsset(life.stats,bList,tList,life.land))+" G";
     if($("colBuildingCount"))$("colBuildingCount").textContent=`${bList.length}/${LIFE_BUILDINGS.length}`;
     if($("colTreasureCount"))$("colTreasureCount").textContent=`${tList.length}/${LIFE_TREASURES.length}`;
     if($("colTotalCount"))$("colTotalCount").textContent=`${total}個`;
@@ -2258,6 +2545,8 @@
         const pieces=[];
         if(bList.length)pieces.push(`🏛️ 建物 ${bList.length}/${LIFE_BUILDINGS.length}（${bIcons}）`);
         if(tList.length)pieces.push(`💎 お宝 ${tList.length}/${LIFE_TREASURES.length}（${tIcons}）`);
+        if(life.land)pieces.push(`🏡 土地 ${life.land}区画（資産 ${fmtNum(life.land*LIFE_LAND_VALUE)}G）`);
+        if(life.job)pieces.push(`💼 ${life.job.name}（給料日+${life.job.salary}G）`);
         sum.textContent=pieces.join(" ・ ");
       }
     }
@@ -2316,7 +2605,7 @@
     const bList=Array.isArray(life.buildings)?life.buildings:[];
     const tList=Array.isArray(life.treasures)?life.treasures:[];
     if(gEl)gEl.textContent=fmtNum(life.stats.g)+" G";
-    if(aEl)aEl.textContent=fmtNum(calcLifeAsset(life.stats,bList,tList))+" G";
+    if(aEl)aEl.textContent=fmtNum(calcLifeAsset(life.stats,bList,tList,life.land))+" G";
     const canShop=canShopLifeNow();
     const buildPanel=$("townBuildPanel");
     if(buildPanel){
@@ -2546,6 +2835,24 @@
       b.classList.toggle("selected",on);
       b.setAttribute("aria-pressed",on?"true":"false");
     });
+    ["soloNamePanel","soloEndPanel","soloRandomPanel"].forEach((id)=>{
+      const el=$(id); if(el)el.hidden=roomActive();
+    });
+    document.querySelectorAll(".solo-end-btn").forEach((b)=>{
+      const on=b.getAttribute("data-solo-end")===npcEndRule();
+      b.classList.toggle("selected",on);
+      b.setAttribute("aria-pressed",on?"true":"false");
+    });
+    document.querySelectorAll(".solo-random-btn").forEach((b)=>{
+      const on=(b.getAttribute("data-solo-random")==="on")===randomBoardEnabled();
+      b.classList.toggle("selected",on);
+      b.setAttribute("aria-pressed",on?"true":"false");
+    });
+    const nameInput=$("soloPlayerName");
+    if(nameInput&&document.activeElement!==nameInput){
+      const saved=playerName();
+      nameInput.value=saved==="あなた"?"":saved;
+    }
   }
   function updateNextGoalText(last){
     const el=$("lifeNextGoalText");
@@ -2590,7 +2897,7 @@
     updateTurnSpotlight(roomView());
     if(npcGame.active&&!roomActive()){npcRenderStatus();npcUpdateBanner();}
     scrollLifeCurrentIntoView();
-    if(window.DokudamiSave)window.DokudamiSave.onUpdate("life",{position:life.position,rolls:life.rolls,skip:life.skip,stats:life.stats,treasures:life.treasures,buildings:life.buildings});
+    if(window.DokudamiSave)window.DokudamiSave.onUpdate("life",{position:life.position,rolls:life.rolls,skip:life.skip,stats:life.stats,treasures:life.treasures,buildings:life.buildings,land:life.land||0,job:life.job||null});
   }
   function rollLifeWith(diceEl, after) {
     if(roomLinkPending()){if($("lifeTurnStatus"))$("lifeTurnStatus").textContent="部屋に接続中… 少し待ってから振ってね";return;}
@@ -2679,7 +2986,8 @@
     if(roomActive()){if($("lifeTurnStatus"))$("lifeTurnStatus").textContent="部屋モード中は最初からにはできないよ";return;}
     if(life.busy)return;
     lastLifeRollSummary="";
-    life.position=0;life.rolls=0;life.skip=false;life.treasures=[];life.buildings=[];lifeRecentEvents.length=0;life.stats={g:LIFE_STATS0.g,happy:LIFE_STATS0.happy,skill:LIFE_STATS0.skill,luck:LIFE_STATS0.luck};updateLife();
+    if(randomBoardEnabled())newRandomBoard(lifeBoardSize());
+    life.position=0;life.rolls=0;life.skip=false;life.treasures=[];life.buildings=[];life.land=0;life.job=null;lifeRecentEvents.length=0;life.stats={g:LIFE_STATS0.g,happy:LIFE_STATS0.happy,skill:LIFE_STATS0.skill,luck:LIFE_STATS0.luck};updateLife();
     const d=$("lifeDice");if(d)d.style.transform=diceTransforms[0];
     if($("lifeEventTitle"))$("lifeEventTitle").textContent="新しい人生のスタート！";
     if($("lifeEventText"))$("lifeEventText").textContent="サイコロを振って、いろんなイベントに出会おう。";
@@ -2721,7 +3029,8 @@
       if(roomActive()||roomLinkPending())return;
       const size=Number(btn.getAttribute("data-size"))===60?60:40;
       try{localStorage.setItem("dokudamiLifeSize",String(size));}catch(e){}
-      life.position=0;life.rolls=0;life.skip=false;life.treasures=[];life.buildings=[];life.stats={g:LIFE_STATS0.g,happy:LIFE_STATS0.happy,skill:LIFE_STATS0.skill,luck:LIFE_STATS0.luck};
+      if(randomBoardEnabled())newRandomBoard(size);
+      life.position=0;life.rolls=0;life.skip=false;life.treasures=[];life.buildings=[];life.land=0;life.job=null;life.stats={g:LIFE_STATS0.g,happy:LIFE_STATS0.happy,skill:LIFE_STATS0.skill,luck:LIFE_STATS0.luck};
       if(npcGame.active)npcResetAll();
       updateLife();
       setLifeEvent("新しい人生のスタート！","サイコロを振って、いろんなイベントに出会おう。");
@@ -2742,6 +3051,31 @@
     });
   }
   updateSoloRulePanel();
+  // ソロ設定：名前／終了条件／ランダム盤面（タイトル・ゲーム画面共通）
+  document.querySelectorAll(".solo-end-btn").forEach((btn)=>{
+    btn.addEventListener("click",()=>{
+      if(roomActive()||roomLinkPending())return;
+      setNpcEndRule(btn.getAttribute("data-solo-end"));
+      updateSoloRulePanel();
+    });
+  });
+  document.querySelectorAll(".solo-random-btn").forEach((btn)=>{
+    btn.addEventListener("click",()=>{
+      if(roomActive()||roomLinkPending())return;
+      const on=btn.getAttribute("data-solo-random")==="on";
+      if(on===randomBoardEnabled()){updateSoloRulePanel();return;}
+      setRandomBoardEnabled(on);
+      updateSoloRulePanel();
+      // ゲーム画面では盤面が変わるので最初から（タイトルでは次回開始時に反映）
+      if($("lifeBoard"))performLifeReset();
+    });
+  });
+  if($("soloPlayerName")){
+    $("soloPlayerName").addEventListener("input",()=>{
+      setPlayerName($("soloPlayerName").value);
+      if(npcGame.active){npcRenderStatus();npcUpdateBanner();}
+    });
+  }
   // タイトルページ用：プレイ設定＋ルーム参加モーダル
   (function initTitlePlayModal(){
     const modal=$("playModal");
@@ -2793,6 +3127,7 @@
     function openPlayModal(tab, subtab){
       paintSoloBoard();
       paintSoloGoal();
+      updateSoloRulePanel();
       setPlayTab(tab||"solo");
       if(subtab)setRoomSubtab(subtab);
       modal.hidden=false;
@@ -2830,6 +3165,8 @@
     if($("soloStartBtn"))$("soloStartBtn").addEventListener("click",()=>{
       if(mode==="life"){
         try{localStorage.setItem("dokudamiLifeSize",String(selBoard));}catch(e){}
+        setPlayerName($("soloPlayerName")?$("soloPlayerName").value:"");
+        try{localStorage.setItem("dokudamiLifeFresh","1");}catch(e){}
       }
       setSoloGoalRule(selGoal,mode);
       if(mode==="life"&&npcPanel&&window.NpcSolo&&window.NPC_ROSTER){
@@ -2842,8 +3179,8 @@
     });
     if(mode==="life"&&npcPanel&&window.NpcSolo){
       window.NpcSolo.initNpcSelect({
-        onStart:()=>{ location.href="life.html"; },
-        onSolo:()=>{ location.href="life.html"; },
+        onStart:()=>{ try{localStorage.setItem("dokudamiLifeFresh","1");}catch(e){} location.href="life.html"; },
+        onSolo:()=>{ try{localStorage.setItem("dokudamiLifeFresh","1");}catch(e){} location.href="life.html"; },
         onBack:()=>setPlayTab("solo")
       });
     }
@@ -2874,6 +3211,20 @@
   });
   // 保存済み状態の復元（save.js があれば）。復元完了まで save.js 側で保存を保留し、
   // 読み込んだ続きを 0 で上書きしない。
+  let soloFreshPending=false;
+  if($("lifeBoard")){
+    let lifeFresh=false;
+    try{lifeFresh=localStorage.getItem("dokudamiLifeFresh")==="1";localStorage.removeItem("dokudamiLifeFresh");}catch(e){}
+    if(lifeFresh&&!hasRoomLink){
+      soloFreshPending=true;
+      life.position=0;life.rolls=0;life.skip=false;life.treasures=[];life.buildings=[];life.land=0;life.job=null;
+      life.stats={g:LIFE_STATS0.g,happy:LIFE_STATS0.happy,skill:LIFE_STATS0.skill,luck:LIFE_STATS0.luck};
+      // NPCありの場合は npcInitLife 側で盤面を作り直す。ソロのみはここで作る
+      let hasNpcIds=false;
+      try{hasNpcIds=(JSON.parse(localStorage.getItem("dokudamiNpcIds")||"[]")||[]).length>0;}catch(e){}
+      if(!hasNpcIds&&randomBoardEnabled())newRandomBoard(lifeBoardSize());
+    }
+  }
   npcInitLife();
   if(window.DokudamiSave){
     const _mode=$("jobBoard")?"job":($("lifeBoard")?"life":null);
@@ -2884,9 +3235,10 @@
       if(!inRoom&&!hasRoomLink){
         window.DokudamiSave.restore(_mode,(st)=>{
           if(_mode==="job"){job.position=Math.max(0,Math.min(jobLast(),st.position|0));job.skip=!!st.skip;updateJob();}
-          else if(npcGame.freshPending){
-            // NPC選択直後の新規ゲーム：保存済みソロ状態では上書きしない
+          else if(npcGame.freshPending||soloFreshPending){
+            // 新規ゲーム開始直後：保存済みソロ状態では上書きしない
             npcGame.freshPending=false;
+            soloFreshPending=false;
             updateLife();
           }
           else{
@@ -2895,6 +3247,8 @@
             life.skip=!!st.skip;
             if(Array.isArray(st.treasures))life.treasures=st.treasures.slice();
             if(Array.isArray(st.buildings))life.buildings=st.buildings.slice();
+            life.land=st.land|0;
+            life.job=st.job&&st.job.name?{name:st.job.name,salary:st.job.salary|0}:null;
             if(st.stats)life.stats=clampLifeStats(Object.assign({},LIFE_STATS0,st.stats));
             updateLife();
           }

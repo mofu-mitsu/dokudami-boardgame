@@ -100,6 +100,8 @@
     var best = 0, bestScore = -Infinity;
     (choices || []).forEach(function (ch, i) {
       var s = fxScore(ch && ch.fx, p, currentG) + (rand() * 2 - 1) * noiseScale;
+      if (ch && ch.land) s += ch.land * (4 + (p.logic || 0) / 20); // 土地は資産になる
+      if (ch && ch.job) s += (ch.job.salary || 0) / 60; // 給料の高い職は魅力
       if (s > bestScore) { bestScore = s; best = i; }
     });
     return best;
@@ -121,6 +123,51 @@
     return true;
   }
 
+  // ---- 給料・運・土地 ----
+  var LAND_VALUE = 1500; // 土地1区画の資産価値
+  var SALARY_EVERY = 5; // 何回振るごとに給料日か
+  function salaryAmount(stats, job) {
+    var skill = stats && typeof stats.skill === "number" ? stats.skill : 0;
+    var bonus = job && typeof job.salary === "number" ? job.salary : 0;
+    return 200 + skill * 10 + bonus;
+  }
+  function isSalaryRoll(rolls) { return rolls > 0 && rolls % SALARY_EVERY === 0; }
+  // 運が高いと成功しやすく、低いと成功しにくい（閾値±1）
+  function luckThreshold(base, luck) {
+    var t = base || 4;
+    if ((luck || 0) >= 35) t -= 1;
+    else if ((luck || 0) < 5) t += 1;
+    return Math.max(2, Math.min(6, t));
+  }
+  // 移動後の小さな運イベント。運が高いほど良いことが、低いほど悪いことが起きやすい
+  function luckEvent(luck, rng) {
+    var rand = typeof rng === "function" ? rng : Math.random;
+    var l = typeof luck === "number" ? luck : 10;
+    if (l > 20) {
+      var goodChance = Math.min(0.2, (l - 20) / 150);
+      if (rand() < goodChance) {
+        return rand() < 0.5
+          ? { kind: "good", fx: { g: 200 }, text: "🍀 運が味方して臨時収入！" }
+          : { kind: "good", fx: { happy: 5 }, text: "🍀 運が味方して嬉しい出来事！" };
+      }
+    } else if (l < 10) {
+      var badChance = Math.min(0.18, (10 - l) / 60);
+      if (rand() < badChance) {
+        return rand() < 0.5
+          ? { kind: "bad", fx: { g: -150 }, text: "☁️ 運が悪くて小さい出費…" }
+          : { kind: "bad", fx: { happy: -5 }, text: "☁️ 運が悪くてちょっとへこんだ…" };
+      }
+    }
+    return null;
+  }
+  function assetValue(stats, buildings, treasures, land, buildingMap, treasureMap) {
+    var total = stats && typeof stats.g === "number" ? stats.g : 0;
+    (buildings || []).forEach(function (id) { if (buildingMap && buildingMap[id]) total += buildingMap[id].value; });
+    (treasures || []).forEach(function (id) { if (treasureMap && treasureMap[id]) total += treasureMap[id].value; });
+    total += (land || 0) * LAND_VALUE;
+    return total;
+  }
+
   // ---- NPCのマス解決（app.js の resolveLifeSpace と同じ効果順序） ----
   // npc: {position, stats, skip, treasures:[], buildings:[], params}
   // opts: {last, goalRule, rng, treasureMap, buildings}
@@ -129,11 +176,37 @@
     var last = o.last;
     var rand = typeof o.rng === "function" ? o.rng : Math.random;
     var notes = [];
-    var result = { notes: notes, again: false, goaled: false, choiceLabel: "", diceRoll: null, bought: null, speechKind: "idle" };
+    var result = { notes: notes, again: false, goaled: false, choiceLabel: "", diceRoll: null, bought: null, speechKind: "idle", salary: 0, luckEvent: null };
     if (!space) return result;
     if (npc.position >= last) { result.goaled = true; result.speechKind = "goal"; return result; }
 
+    if (isSalaryRoll(npc.rolls || 0)) {
+      result.salary = salaryAmount(npc.stats, npc.job);
+      notes.push.apply(notes, applyFxTo(npc.stats, { g: result.salary }));
+      notes.push("💴 給料日！（" + (npc.job && npc.job.name ? npc.job.name + "の給料 " : "") + "+" + result.salary.toLocaleString("ja-JP") + "G）");
+    }
     if (space.fx) notes.push.apply(notes, applyFxTo(npc.stats, space.fx));
+    if (space.job) {
+      npc.job = { name: space.job.name, salary: space.job.salary || 0 };
+      notes.push("💼 職業は「" + npc.job.name + "」になった（給料日+" + npc.job.salary + "G）");
+    }
+    if (space.salary) {
+      var bonusPay = salaryAmount(npc.stats, npc.job);
+      notes.push.apply(notes, applyFxTo(npc.stats, { g: bonusPay }));
+      notes.push("💴 給料＆ボーナス！（+" + bonusPay.toLocaleString("ja-JP") + "G）");
+      if (result.speechKind === "idle") result.speechKind = "moneyUp";
+    }
+    if (space.rent) {
+      var rentAmt = ((npc.buildings || []).length * 150) + ((npc.land || 0) * 100);
+      if (rentAmt > 0) {
+        notes.push.apply(notes, applyFxTo(npc.stats, { g: rentAmt }));
+        notes.push("🏠 家賃・土地収入！（+" + rentAmt.toLocaleString("ja-JP") + "G）");
+        if (result.speechKind === "idle") result.speechKind = "moneyUp";
+      } else {
+        notes.push.apply(notes, applyFxTo(npc.stats, { happy: 3 }));
+        notes.push("🏠 建物や土地があると家賃収入が入るよ");
+      }
+    }
     if (space.treasure && o.treasureMap && o.treasureMap[space.treasure]) {
       var tr = o.treasureMap[space.treasure];
       if (!Array.isArray(npc.treasures)) npc.treasures = [];
@@ -164,13 +237,23 @@
       result.choiceLabel = ch.label || "";
       if (ch.result) notes.push(ch.result);
       notes.push.apply(notes, applyFxTo(npc.stats, ch.fx));
+      if (ch.land) {
+        npc.land = (npc.land || 0) + ch.land;
+        notes.push("🏡 土地を手に入れた！（資産+" + (ch.land * LAND_VALUE).toLocaleString("ja-JP") + "G）");
+      }
+      if (ch.job) {
+        npc.job = { name: ch.job.name, salary: ch.job.salary || 0 };
+        notes.push("💼 職業は「" + npc.job.name + "」になった（給料日+" + npc.job.salary + "G）");
+      }
       result.speechKind = "choice";
     }
     if (space.dice) {
       var n = Math.floor(rand() * 6) + 1;
       result.diceRoll = n;
-      var win = n >= (space.dice.threshold || 4);
-      notes.push((win ? space.dice.winText : space.dice.loseText) + "（" + n + "が出た）");
+      var threshold = luckThreshold(space.dice.threshold || 4, npc.stats.luck);
+      var win = n >= threshold;
+      notes.push((win ? space.dice.winText : space.dice.loseText) + "（" + n + "が出た／" + threshold + "以上で成功" +
+        (threshold !== (space.dice.threshold || 4) ? "・運の影響" : "") + "）");
       notes.push.apply(notes, applyFxTo(npc.stats, win ? space.dice.winFx : space.dice.loseFx));
       result.speechKind = win ? "gambleWin" : "gambleLose";
     }
@@ -199,6 +282,16 @@
           break;
         }
       }
+    }
+    var le = luckEvent(npc.stats.luck, rand);
+    if (le) {
+      result.luckEvent = le;
+      notes.push(le.text);
+      notes.push.apply(notes, applyFxTo(npc.stats, le.fx));
+      if (result.speechKind === "idle") result.speechKind = le.kind === "good" ? "luckUp" : "spend";
+    }
+    if (result.salary > 0 && (result.speechKind === "idle" || result.speechKind === "choice")) {
+      result.speechKind = "moneyUp";
     }
     if (result.speechKind === "idle" && space.fx) {
       var fx = space.fx;
@@ -231,17 +324,31 @@
         goaled: !!p.goaled,
         goalTurn: typeof p.goalTurn === "number" ? p.goalTurn : null,
         buildings: p.buildings || [],
-        treasures: p.treasures || []
+        treasures: p.treasures || [],
+        land: p.land || 0
       };
     });
-    rows.sort(function (a, b) {
-      if (a.goaled !== b.goaled) return a.goaled ? -1 : 1;
-      if (a.goaled && b.goaled) {
+    // 本家人生ゲーム式に「最終資産」が主役。ただし幸福度・スキル・運も人生の成果として加点し、
+    // 到着順はボーナスとして効かせる（1着2000/2着1000/3着500/4着以降200、未ゴールは進んだ分だけ加点）
+    var goalOrder = rows.filter(function (r) { return r.goaled; })
+      .sort(function (a, b) {
         var ga = a.goalTurn === null ? Infinity : a.goalTurn;
         var gb = b.goalTurn === null ? Infinity : b.goalTurn;
-        if (ga !== gb) return ga - gb;
-      }
-      if (!a.goaled && !b.goaled && a.position !== b.position) return b.position - a.position;
+        return ga - gb || a.idx - b.idx;
+      });
+    var bonusByIdx = {};
+    goalOrder.forEach(function (r, i) {
+      bonusByIdx[r.idx] = [2000, 1000, 500][i] || 200;
+      r.arrivalRank = i + 1;
+    });
+    rows.forEach(function (r) {
+      var st = r.stats || {};
+      r.arrivalBonus = r.goaled ? (bonusByIdx[r.idx] || 0) : 0;
+      r.score = r.asset + (st.happy || 0) * 20 + (st.skill || 0) * 15 + (st.luck || 0) * 15 +
+        r.arrivalBonus + (r.goaled ? 0 : r.position * 30);
+    });
+    rows.sort(function (a, b) {
+      if (a.score !== b.score) return b.score - a.score;
       if (a.asset !== b.asset) return b.asset - a.asset;
       return a.idx - b.idx;
     });
@@ -343,6 +450,12 @@
     return line;
   }
 
+  // 終了判定："lastOne"=最後の1人を残して終了／"all"=全員ゴールまで
+  function shouldFinish(goaledCount, total, rule) {
+    if (!total || total < 2) return goaledCount >= (total || 1);
+    return rule === "all" ? goaledCount >= total : goaledCount >= total - 1;
+  }
+
   // プレイヤーのサイコロ可否：NPCがゴール済みかどうかは一切関係ない
   function playerCanRoll(state) {
     var st = state || {};
@@ -369,7 +482,15 @@
     resolveNpcSpace: resolveNpcSpace,
     rankingRows: rankingRows,
     playerCanRoll: playerCanRoll,
-    speechLine: speechLine
+    speechLine: speechLine,
+    LAND_VALUE: LAND_VALUE,
+    SALARY_EVERY: SALARY_EVERY,
+    salaryAmount: salaryAmount,
+    isSalaryRoll: isSalaryRoll,
+    luckThreshold: luckThreshold,
+    luckEvent: luckEvent,
+    assetValue: assetValue,
+    shouldFinish: shouldFinish
   };
 
   // ---- 選択UI（index.html） ----

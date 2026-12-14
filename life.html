@@ -252,6 +252,26 @@
           <button class="room-mode-btn solo-goal-btn" type="button" data-solo-goal="easy" aria-pressed="false">行き過ぎてもOK</button>
         </div>
       </div>
+      <div class="room-setting" id="soloNamePanel">
+        <span class="room-setting-label">あなたの名前</span>
+        <div class="save-row">
+          <input id="soloPlayerName" type="text" placeholder="名前を入力（空欄なら「あなた」）" maxlength="20" autocomplete="off">
+        </div>
+      </div>
+      <div class="room-setting" id="soloEndPanel">
+        <span class="room-setting-label">NPC対戦の終わり方</span>
+        <div class="room-mode-toggle" role="group" aria-label="NPC対戦の終わり方を選ぶ">
+          <button class="room-mode-btn solo-end-btn selected" type="button" data-solo-end="lastOne" aria-pressed="true">最後の1人を残して終了</button>
+          <button class="room-mode-btn solo-end-btn" type="button" data-solo-end="all" aria-pressed="false">全員ゴールまで</button>
+        </div>
+      </div>
+      <div class="room-setting" id="soloRandomPanel">
+        <span class="room-setting-label">盤面のマス（切り替えると最初から）</span>
+        <div class="room-mode-toggle" role="group" aria-label="盤面のマスを選ぶ">
+          <button class="room-mode-btn solo-random-btn selected" type="button" data-solo-random="on" aria-pressed="true">ランダム盤面</button>
+          <button class="room-mode-btn solo-random-btn" type="button" data-solo-random="off" aria-pressed="false">固定盤面</button>
+        </div>
+      </div>
       <p class="small-note" id="lifeSettingsRoomNote" hidden>部屋モード中は、部屋を作ったときに決めたルールで遊べるよ。</p>
       <button class="ghost-button" id="settingsResetBtn" type="button">↩ 最初からやり直す</button>
     </section>
@@ -299,6 +319,9 @@
       <div class="confetti-layer" id="confettiLayer" aria-hidden="true"></div>
       <p class="eyebrow">RESULT</p>
       <h2 id="resultTitle">🏁 結果発表！</h2>
+      <div class="result-winner" id="resultWinner"></div>
+      <div class="result-podium" id="resultPodium"></div>
+      <p class="result-score-note">順位は総合スコア順（総資産＋幸福度×20＋スキル×15＋運×15＋到着ボーナス）</p>
       <ol class="result-list" id="resultList"></ol>
       <button class="primary-button" id="closeResult" type="button">閉じる</button>
     </section>

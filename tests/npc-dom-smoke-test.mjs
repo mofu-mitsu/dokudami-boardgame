@@ -120,6 +120,7 @@ const appSrc = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
   w.el("npcStatusCard").hidden = true;
   w.store.set("dokudamiNpcIds", JSON.stringify(["momoka"]));
   w.store.set("dokudamiNpcFresh", "1");
+  w.store.set("dokudamiPlayerName", "みつき");
   const ctx = {
     window: {}, document: w.document, localStorage: w.localStorage, console,
     location: { search: "", href: "" },
@@ -137,28 +138,34 @@ const appSrc = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
 
   assert.equal(w.el("npcStatusCard").hidden, false, "NPCステータスカード表示");
   assert.equal(w.el("npcStatusList").children.length, 2, "あなた＋NPC1人");
+  assert.ok(w.el("npcStatusList").children[0].innerHTML.includes("みつき"), "プレイヤー名がステータスに反映");
+  const randomNames = JSON.parse(w.store.get("dokudamiLifeRandomBoard:40") || "null");
+  assert.ok(Array.isArray(randomNames) && randomNames.length === 38, "ランダム盤面が保存される: " + (randomNames && randomNames.length));
+  assert.equal(w.el("lifeBoard").children.filter((c) => c.className.includes("board-cell")).length, 40, "40マス描画");
   assert.equal(w.el("lifeQuickRollBtn").disabled, false, "最初はプレイヤーが振れる");
-  assert.ok(w.el("turnSpotlightTitle").textContent.includes("あなたのターン"));
+  assert.ok(w.el("turnSpotlightTitle").textContent.includes("みつきのターン"), "名前入りターン表示: " + w.el("turnSpotlightTitle").textContent);
 
   // プレイヤーが振る → ミッションを閉じる → NPCの番が自動で回って戻ってくる
-  w.el("lifeQuickRollBtn").click();
-  await new Promise((r) => setTimeout(r, 1600)); // サイコロ演出 70ms*19ticks
-  // 選択/条件サイコロの場合は閉じられないので、アクションボタンを押して解決する
-  const actions = w.el("lifeMissionActions").children;
-  if (actions.length) {
-    actions[0].click();
-    await new Promise((r) => setTimeout(r, 900));
-  }
-  w.el("closeLifeMission").click();
-  // 「もう1回」マスならもう一度振って閉じる
-  if (w.el("lifeQuickRollBtn").disabled === false && !w.el("npcSpeech").textContent) {
-    w.el("lifeQuickRollBtn").click();
-    await new Promise((r) => setTimeout(r, 1600));
-    const a2 = w.el("lifeMissionActions").children;
-    if (a2.length) { a2[0].click(); await new Promise((r) => setTimeout(r, 900)); }
+  // ランダム盤面なので、選択/条件サイコロ/もう1回/休み等を解決しながら手番が戻るまで回す
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  let npcRolled = false;
+  for (let attempt = 0; attempt < 6 && !npcRolled; attempt++) {
+    if (w.el("lifeQuickRollBtn").disabled === false) {
+      w.el("lifeQuickRollBtn").click();
+      await sleep(1600); // サイコロ演出 70ms*19ticks
+    }
+    const actions = w.el("lifeMissionActions").children;
+    if (actions.length) {
+      actions[0].click();
+      await sleep(900);
+    }
     w.el("closeLifeMission").click();
+    await sleep(3400); // NPC手番（待機550+演出630+待機1050、もう1回/休み分も含む）
+    const savedNow = JSON.parse(w.store.get("dokudamiNpcState") || "null");
+    npcRolled = !!(savedNow && savedNow.npcs[0].rolls >= 1) &&
+      w.el("lifeQuickRollBtn").disabled === false;
   }
-  await new Promise((r) => setTimeout(r, 3200)); // NPC手番（待機550+演出630+待機1050）
+  assert.ok(npcRolled, "NPCが振って手番が戻る");
   assert.ok(w.el("npcSpeech").textContent.includes("ももか"), "NPCセリフ表示: " + w.el("npcSpeech").textContent);
   assert.equal(w.el("lifeQuickRollBtn").disabled, false, "NPCの番の後はプレイヤーが振れる");
   const saved = JSON.parse(w.store.get("dokudamiNpcState") || "null");

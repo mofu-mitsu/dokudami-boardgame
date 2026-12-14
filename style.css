@@ -730,3 +730,36 @@ body.life-page{overflow-x:hidden}
 .npc-toast-head{justify-content:flex-start;gap:8px}
 .npc-toast-head .chat-toast-close{margin-left:auto}
 .npc-toast-face{width:26px;height:26px;object-fit:cover;border-radius:50%;background:#fbeef4}
+
+/* ダブルタップ拡大防止（ピンチズームは残す） */
+html,body,button,a,input,textarea,select,label,.board-cell{touch-action:manipulation}
+/* PCではトーストを大きく */
+@media (min-width:900px){
+  .chat-toast-container{width:min(560px,92vw);bottom:28px;gap:12px}
+  .chat-toast{padding:16px 20px;border-radius:20px}
+  .chat-toast-head{font-size:1.02rem;margin-bottom:6px}
+  .chat-toast-body{font-size:1.14rem;line-height:1.55;max-height:150px}
+  .chat-toast-close{font-size:1.5rem}
+  .npc-toast-face{width:40px;height:40px}
+}
+.npc-toast-face-you{display:inline-flex;align-items:center;justify-content:center;font-size:18px}
+@media (min-width:900px){.npc-toast-face-you{font-size:26px}}
+.scenery-owners image{border-radius:50%}
+.result-modal{background:linear-gradient(180deg,#fff8e6,#fff 45%);border:2px solid #e8c96a}
+.result-winner{text-align:center;padding:10px 0 4px}
+.result-crown{font-size:2rem;line-height:1;animation:resultCrown 1.2s ease-in-out infinite alternate}
+@keyframes resultCrown{from{transform:translateY(0) rotate(-4deg)}to{transform:translateY(-5px) rotate(4deg)}}
+.result-winner-face{width:92px;height:92px;object-fit:cover;border-radius:50%;border:4px solid #e8c96a;box-shadow:0 8px 24px #d5a94b55;background:#fbeef4}
+.result-winner-cat{display:inline-flex;align-items:center;justify-content:center;font-size:3rem}
+.result-winner-name{font-size:1.35rem;font-weight:900;color:#7a5510;margin-top:6px}
+.result-winner-score{font-weight:800;color:#b8860b}
+.result-podium{display:flex;align-items:flex-end;justify-content:center;gap:10px;margin:14px 0 4px}
+.podium-col{display:flex;flex-direction:column;align-items:center;gap:4px;width:92px}
+.podium-face{width:52px;height:52px;object-fit:cover;border-radius:50%;border:3px solid #e6bfd2;background:#fbeef4;display:flex;align-items:center;justify-content:center;font-size:1.6rem}
+.podium-1 .podium-face{width:66px;height:66px;border-color:#e8c96a}
+.podium-name{font-weight:800;font-size:.85rem;max-width:92px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.podium-bar{width:100%;text-align:center;font-weight:900;border-radius:8px 8px 0 0;color:#5b4300}
+.podium-1 .podium-bar{height:64px;background:linear-gradient(180deg,#ffe9a8,#f2cf6b);padding-top:8px}
+.podium-2 .podium-bar{height:46px;background:linear-gradient(180deg,#f0f0f0,#cfcfcf);padding-top:6px}
+.podium-3 .podium-bar{height:34px;background:linear-gradient(180deg,#f3d2b3,#dda06a);padding-top:4px}
+.result-score-note{font-size:.72rem;color:var(--muted);text-align:center;margin:8px 0 0}

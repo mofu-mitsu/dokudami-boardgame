@@ -145,7 +145,10 @@ ok("ranking order", () => {
     { idx: 2, name: "未ゴール遠い", position: 30, rolls: 12, goaled: false, goalTurn: null, stats: { g: 9999 }, asset: 9999 },
     { idx: 3, name: "未ゴール近い", position: 35, rolls: 12, goaled: false, goalTurn: null, stats: { g: 0 }, asset: 0 }
   ]);
-  assert.deepEqual(rows.map((r) => r.name), ["先ゴール", "あなた", "未ゴール近い", "未ゴール遠い"]);
+  // スコア順: 未ゴールでも資産9999+位置加点が勝つ（本家式に最終資産が主役）
+  assert.deepEqual(rows.map((r) => r.name), ["未ゴール遠い", "先ゴール", "あなた", "未ゴール近い"]);
+  assert.equal(rows[1].arrivalBonus, 2000);
+  assert.ok(rows.every((r) => typeof r.score === "number"));
 });
 
 ok("full game simulation: NPC goals first, player keeps rolling", () => {
@@ -208,9 +211,82 @@ ok("full game simulation: NPC goals first, player keeps rolling", () => {
     ...npcs.map((n, i) => ({ idx: i + 1, name: n.name, position: n.position, rolls: n.rolls, goaled: true, goalTurn: n.goalTurn, stats: n.stats, asset: n.stats.g }))
   ]);
   assert.equal(rows.length, 6);
-  for (let i = 1; i < rows.length; i++) assert.ok(rows[i - 1].goalTurn <= rows[i].goalTurn);
+  for (let i = 1; i < rows.length; i++) assert.ok(rows[i - 1].score >= rows[i].score);
   console.log("   sim: player rolls=" + player.rolls + " afterNpcGoal=" + playerRollsAfterNpcGoal +
     " winner=" + rows[0].name);
+});
+
+
+// ---- 追加仕様: 給料・運・土地・職種・終了条件 ----
+ok("salary every 5 rolls with job bonus", () => {
+  assert.equal(Npc.isSalaryRoll(5), true);
+  assert.equal(Npc.isSalaryRoll(4), false);
+  assert.equal(Npc.isSalaryRoll(0), false);
+  assert.equal(Npc.salaryAmount({ skill: 10 }, null), 300);
+  assert.equal(Npc.salaryAmount({ skill: 20 }, { name: "ベンチャー企業", salary: 400 }), 800);
+  const npc = baseNpc(); npc.rolls = 5; npc.job = { name: "ベンチャー企業", salary: 400 };
+  const r = Npc.resolveNpcSpace(npc, { name: "x", fx: { g: 100 } }, { last: 39, rng: () => 0.99 });
+  assert.equal(r.salary, 700); // 200 + skill10*10 + 400
+  assert.equal(npc.stats.g, 1000 + 700 + 100);
+  assert.equal(r.speechKind, "moneyUp");
+});
+
+ok("luck threshold and luck event", () => {
+  assert.equal(Npc.luckThreshold(4, 40), 3);
+  assert.equal(Npc.luckThreshold(4, 10), 4);
+  assert.equal(Npc.luckThreshold(4, 0), 5);
+  assert.equal(Npc.luckThreshold(2, 99), 2);
+  assert.equal(Npc.luckEvent(10, () => 0), null);
+  const good = Npc.luckEvent(90, () => 0);
+  assert.equal(good.kind, "good");
+  const bad = Npc.luckEvent(0, () => 0);
+  assert.equal(bad.kind, "bad");
+  // 運が高いと dice 成功しやすい
+  const npc = baseNpc(); npc.stats.luck = 40;
+  const diceSpace = { name: "一攫千金", dice: { threshold: 4, winFx: { g: 2000 }, loseFx: { g: -500 }, winText: "大成功", loseText: "失敗" } };
+  const r = Npc.resolveNpcSpace(npc, diceSpace, { last: 39, rng: () => 0.4 }); // 3が出る
+  assert.equal(r.diceRoll, 3);
+  assert.equal(r.speechKind, "gambleWin");
+});
+
+ok("land purchase becomes asset + job choice + rent", () => {
+  const npc = baseNpc({ emotion: 50, logic: 80, aggressiveness: 50 });
+  npc.stats.g = 2000;
+  const landSpace = { name: "別荘地セール！", choice: [
+    { label: "買う", fx: { g: -1000, happy: 20, luck: 5 }, land: 1, result: "買った" },
+    { label: "見送る", fx: { g: 200 }, result: "見送った" }
+  ] };
+  Npc.resolveNpcSpace(npc, landSpace, { last: 39, rng: () => 0.5 });
+  assert.equal(npc.land, 1);
+  assert.equal(Npc.assetValue(npc.stats, [], [], npc.land, {}, {}), npc.stats.g + 1500);
+  const jobSpace = { name: "転職する", choice: [
+    { label: "ベンチャー", fx: { g: 1000, happy: -10 }, job: { name: "ベンチャー企業", salary: 400 }, result: "転職" },
+    { label: "のんびり", fx: { happy: 10, g: 300 }, job: { name: "のんびり企業", salary: 100 }, result: "転職" }
+  ] };
+  const npc2 = baseNpc({ emotion: 10, logic: 90, aggressiveness: 50 });
+  Npc.resolveNpcSpace(npc2, jobSpace, { last: 39, rng: () => 0.5 });
+  assert.ok(npc2.job && npc2.job.salary >= 100, "job set: " + JSON.stringify(npc2.job));
+  // 家賃収入：建物1＋土地1 = 250G
+  const npc3 = baseNpc(); npc3.buildings = ["cottage"]; npc3.land = 1;
+  const g0 = npc3.stats.g;
+  const r3 = Npc.resolveNpcSpace(npc3, { name: "家賃収入", rent: true }, { last: 39, rng: () => 0.99 });
+  assert.equal(npc3.stats.g, g0 + 250);
+  assert.equal(r3.speechKind, "moneyUp");
+});
+
+ok("finish rule lastOne / all", () => {
+  assert.equal(Npc.shouldFinish(3, 4, "lastOne"), true);
+  assert.equal(Npc.shouldFinish(2, 4, "lastOne"), false);
+  assert.equal(Npc.shouldFinish(3, 4, "all"), false);
+  assert.equal(Npc.shouldFinish(4, 4, "all"), true);
+  assert.equal(Npc.shouldFinish(1, 2, "lastOne"), true);
+  // 最後の1人（未ゴール）でも資産が多ければスコアで勝てる（本家式）
+  const rows = Npc.rankingRows([
+    { idx: 0, name: "ゴール済み", position: 39, goaled: true, goalTurn: 10, stats: { g: 0 }, asset: 0 },
+    { idx: 1, name: "最後の1人", position: 30, goaled: false, goalTurn: null, stats: { g: 5000 }, asset: 6500, land: 1 }
+  ]);
+  assert.deepEqual(rows.map((r) => r.name), ["最後の1人", "ゴール済み"]);
+  assert.equal(rows[0].land, 1);
 });
 
 console.log("\n" + passed + " tests passed");
