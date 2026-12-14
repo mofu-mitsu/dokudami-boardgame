@@ -110,8 +110,33 @@
         </div>
         <p class="small-note play-modal-note">選んだ設定は保存され、ゲーム中のサイドパネルからも変更できます。</p>
         <button class="primary-button life-cta-btn play-start-btn" id="soloStartBtn" type="button">
-          <i class="fa-solid fa-play" aria-hidden="true"></i> このルールでスタート！
+          <i class="fa-solid fa-play" aria-hidden="true"></i> このルールで次へ（NPC選択）
         </button>
+      </div>
+
+
+      <div class="play-tab-panel npc-select-panel" id="npcSelectPanel" role="tabpanel" hidden>
+        <p class="npc-select-lead">一緒に遊ぶNPCを選んでね（とりの丘の子たちだよ）</p>
+        <div class="npc-select-tools">
+          <input id="npcSearchInput" type="search" placeholder="名前・MBTIで検索" autocomplete="off" aria-label="NPCを検索">
+          <button class="ghost-button npc-tool-btn" id="npcRandomBtn" type="button">🎲 おまかせ3人</button>
+          <button class="ghost-button npc-tool-btn" id="npcClearBtn" type="button">全解除</button>
+        </div>
+        <div class="npc-class-tabs" id="npcClassTabs" role="group" aria-label="クラスで絞り込む"></div>
+        <div class="npc-profile-preview" id="npcProfilePreview" hidden></div>
+        <div class="npc-char-grid" id="npcCharGrid" aria-label="NPC一覧"></div>
+        <p class="npc-select-error" id="npcSelectError" aria-live="polite"></p>
+        <div class="npc-tray-bar">
+          <div class="npc-tray" id="npcTray" aria-label="選択中のNPC"></div>
+          <span class="npc-selected-count" id="npcSelectedCount"></span>
+          <button class="primary-button life-cta-btn npc-start-btn" id="npcStartBtn" type="button" disabled>
+            <i class="fa-solid fa-play" aria-hidden="true"></i> この子たちとスタート！
+          </button>
+        </div>
+        <div class="npc-select-subrow">
+          <button class="text-link-btn" id="npcBackBtn" type="button">← ルール設定に戻る</button>
+          <button class="text-link-btn" id="npcSoloBtn" type="button">NPCなしで1人だけで始める</button>
+        </div>
       </div>
 
       <div class="play-tab-panel" id="roomTabPanel" role="tabpanel" hidden>
@@ -169,6 +194,8 @@
   </div>
 
   <script src="save.js"></script>
+  <script src="npc-roster.js"></script>
+  <script src="npc.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

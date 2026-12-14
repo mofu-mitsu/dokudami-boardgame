@@ -180,6 +180,14 @@
         <p class="next-goal-text" id="lifeNextGoalText">まずは「のんびり森の生活」を目指そう！</p>
       </section>
 
+      <section class="save-card npc-status-card" id="npcStatusCard" hidden>
+        <div class="next-goal-head">
+          <h2>👥 一緒に遊んでる子たち</h2>
+        </div>
+        <ul class="npc-status-list" id="npcStatusList"></ul>
+        <p class="npc-speech" id="npcSpeech" aria-live="polite"></p>
+      </section>
+
       <details class="side-accordion" id="lifeDiceAccordion">
         <summary><i class="fa-solid fa-dice" aria-hidden="true"></i> 3Dサイコロ・やり直し</summary>
         <section class="dice-card side-dice-inner">
@@ -318,6 +326,8 @@
   </div>
 
   <script src="save.js"></script>
+  <script src="npc-roster.js"></script>
+  <script src="npc.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

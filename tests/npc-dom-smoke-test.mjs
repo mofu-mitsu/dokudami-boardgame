@@ -1,0 +1,169 @@
+// NPCソロモード DOMスモーク：選択UI初期化と life.html 側のNPC初期化・1周進行
+// 実行: node tests/npc-dom-smoke-test.mjs
+import fs from "node:fs";
+import vm from "node:vm";
+import assert from "node:assert";
+
+class El {
+  constructor(tag = "div") {
+    this.tagName = tag.toUpperCase();
+    this.children = [];
+    this._text = "";
+    this._html = "";
+    this.value = "";
+    this.hidden = false;
+    this.disabled = false;
+    this.className = "";
+    this.clientWidth = 0;
+    this.scrollWidth = 0;
+    this.scrollHeight = 0;
+    this.listeners = {};
+    this._attrs = {};
+    this.style = { setProperty() {} };
+    const self = this;
+    this.classList = {
+      toggle(cls, force) { const set = new Set(self.className.split(/\s+/).filter(Boolean)); (force === undefined ? !set.has(cls) : force) ? set.add(cls) : set.delete(cls); self.className = [...set].join(" "); },
+      add(cls) { this.toggle(cls, true); },
+      remove(cls) { this.toggle(cls, false); },
+      contains(cls) { return self.className.split(/\s+/).includes(cls); }
+    };
+  }
+  get textContent() { return this._text; }
+  set textContent(v) { this._text = String(v); this.children = []; }
+  get innerHTML() { return this._html; }
+  set innerHTML(v) { this._html = String(v); this.children = []; this._text = ""; }
+  get firstChild() { return this.children[0] || null; }
+  get childElementCount() { return this.children.length; }
+  appendChild(c) { this.children.push(c); return c; }
+  insertBefore(c) { this.children.unshift(c); return c; }
+  querySelector() { return null; }
+  querySelectorAll(sel) {
+    if (sel.includes("board-cell")) return this.children.filter((c) => c.className.includes("board-cell") && !c.className.includes("flower-cell"));
+    return [];
+  }
+  getBoundingClientRect() { return { left: 0, top: 0, width: 0, height: 0 }; }
+  addEventListener(type, fn) { (this.listeners[type] ||= []).push(fn); }
+  removeEventListener() {}
+  setAttribute(k, v) { this._attrs[k] = String(v); }
+  getAttribute(k) { return k in this._attrs ? this._attrs[k] : null; }
+  click() { (this.listeners.click || []).forEach((fn) => fn({ preventDefault() {}, stopPropagation() {} })); }
+}
+
+function makeWorld(ids) {
+  const registry = new Map();
+  const el = (id) => { if (!registry.has(id)) registry.set(id, new El()); return registry.get(id); };
+  ids.forEach(el);
+  const store = new Map();
+  const localStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: (k) => store.delete(k)
+  };
+  const document = {
+    getElementById: (id) => registry.get(id) || null,
+    createElement: (tag) => new El(tag),
+    createElementNS: (ns, tag) => new El(tag),
+    createTextNode: (t) => { const e = new El("span"); e._text = String(t); return e; },
+    querySelectorAll: () => [],
+    addEventListener() {},
+    body: { classList: { contains: () => false }, getAttribute: () => "life" }
+  };
+  return { registry, el, store, localStorage, document };
+}
+
+const rosterSrc = fs.readFileSync(new URL("../npc-roster.js", import.meta.url), "utf8");
+const npcSrc = fs.readFileSync(new URL("../npc.js", import.meta.url), "utf8");
+const appSrc = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+
+// ---------- 選択UI ----------
+{
+  const ids = ["npcSelectPanel", "npcCharGrid", "npcClassTabs", "npcSearchInput", "npcTray",
+    "npcSelectedCount", "npcSelectError", "npcProfilePreview", "npcStartBtn", "npcRandomBtn",
+    "npcClearBtn", "npcSoloBtn", "npcBackBtn"];
+  const w = makeWorld(ids);
+  const ctx = { window: {}, document: w.document, localStorage: w.localStorage, console };
+  ctx.window = ctx; ctx.globalThis = ctx;
+  vm.createContext(ctx);
+  vm.runInContext(rosterSrc, ctx);
+  vm.runInContext(npcSrc, ctx);
+  let started = null;
+  const ui = ctx.NpcSolo.initNpcSelect({ onStart: (sel) => { started = sel; } });
+  assert.ok(ui, "initNpcSelect returns api");
+  assert.equal(w.el("npcStartBtn").disabled, true, "0人では開始不可");
+  assert.ok(w.el("npcCharGrid").children.length > 250, "全員グリッド表示: " + w.el("npcCharGrid").children.length);
+  w.el("npcRandomBtn").click();
+  assert.equal(ui.getSelected().length, 3, "おまかせ3人");
+  assert.equal(w.el("npcStartBtn").disabled, false);
+  assert.equal(w.el("npcTray").children.length, 3, "トレイに3人");
+  w.el("npcStartBtn").click();
+  assert.equal(started.length, 3);
+  assert.equal(JSON.parse(w.store.get("dokudamiNpcIds")).length, 3, "localStorageへ保存");
+  assert.equal(w.store.get("dokudamiNpcFresh"), "1");
+  console.log("ok - selection UI (0-blocked, random3, tray, persist)");
+}
+
+// ---------- life画面：NPC初期化と1周 ----------
+{
+  const ids = ["lifeBoard", "boardGarden", "lifeDice", "modalDice", "lifeRollButton", "lifeQuickRollBtn",
+    "lifePositionText", "lifeProgressBar", "lifeEventTitle", "lifeEventText", "lifeMissionBarTitle",
+    "lifeMissionBarText", "lifeTurnStatus", "lifeMissionModal", "lifeMissionTitle", "lifeMissionText",
+    "closeLifeMission", "lifeMissionActions", "lifeModalDiceStage", "lifeModalDice", "lifeStatsPanel",
+    "statG", "statHappy", "statSkill", "statLuck", "lifeSizePanel", "lifeResetButton", "diceFab",
+    "diceModal", "closeDiceModal", "modalRollButton", "resultModal", "resultList", "confettiLayer",
+    "closeResult", "npcStatusCard", "npcStatusList", "npcSpeech", "turnSpotlightBanner",
+    "turnSpotlightIcon", "turnSpotlightTitle", "turnSpotlightSub", "turnSpotlightBadge",
+    "turnChangePop", "lifeGuideText", "lifeScenery", "lifeMapViewport", "garden"];
+  const w = makeWorld(ids);
+  w.el("resultModal").hidden = true;
+  w.el("lifeMissionModal").hidden = true;
+  w.el("diceModal").hidden = true;
+  w.el("npcStatusCard").hidden = true;
+  w.store.set("dokudamiNpcIds", JSON.stringify(["momoka"]));
+  w.store.set("dokudamiNpcFresh", "1");
+  const ctx = {
+    window: {}, document: w.document, localStorage: w.localStorage, console,
+    location: { search: "", href: "" },
+    setTimeout, clearTimeout, setInterval, clearInterval,
+    requestAnimationFrame: (fn) => fn(),
+    URLSearchParams, Image: class { },
+    navigator: {}
+  };
+  ctx.window = ctx; ctx.globalThis = ctx;
+  ctx.window.addEventListener = () => {};
+  vm.createContext(ctx);
+  vm.runInContext(rosterSrc, ctx);
+  vm.runInContext(npcSrc, ctx);
+  vm.runInContext(appSrc, ctx);
+
+  assert.equal(w.el("npcStatusCard").hidden, false, "NPCステータスカード表示");
+  assert.equal(w.el("npcStatusList").children.length, 2, "あなた＋NPC1人");
+  assert.equal(w.el("lifeQuickRollBtn").disabled, false, "最初はプレイヤーが振れる");
+  assert.ok(w.el("turnSpotlightTitle").textContent.includes("あなたのターン"));
+
+  // プレイヤーが振る → ミッションを閉じる → NPCの番が自動で回って戻ってくる
+  w.el("lifeQuickRollBtn").click();
+  await new Promise((r) => setTimeout(r, 1600)); // サイコロ演出 70ms*19ticks
+  // 選択/条件サイコロの場合は閉じられないので、アクションボタンを押して解決する
+  const actions = w.el("lifeMissionActions").children;
+  if (actions.length) {
+    actions[0].click();
+    await new Promise((r) => setTimeout(r, 900));
+  }
+  w.el("closeLifeMission").click();
+  // 「もう1回」マスならもう一度振って閉じる
+  if (w.el("lifeQuickRollBtn").disabled === false && !w.el("npcSpeech").textContent) {
+    w.el("lifeQuickRollBtn").click();
+    await new Promise((r) => setTimeout(r, 1600));
+    const a2 = w.el("lifeMissionActions").children;
+    if (a2.length) { a2[0].click(); await new Promise((r) => setTimeout(r, 900)); }
+    w.el("closeLifeMission").click();
+  }
+  await new Promise((r) => setTimeout(r, 3200)); // NPC手番（待機550+演出630+待機1050）
+  assert.ok(w.el("npcSpeech").textContent.includes("ももか"), "NPCセリフ表示: " + w.el("npcSpeech").textContent);
+  assert.equal(w.el("lifeQuickRollBtn").disabled, false, "NPCの番の後はプレイヤーが振れる");
+  const saved = JSON.parse(w.store.get("dokudamiNpcState") || "null");
+  assert.ok(saved && saved.npcs[0].rolls >= 1, "NPC状態が保存される");
+  console.log("ok - life NPC init + one round (speech:", w.el("npcSpeech").textContent, ")");
+}
+
+console.log("\ndom smoke passed");

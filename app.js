@@ -829,10 +829,402 @@
         cell.appendChild(wrap);
       });
     }
+    // NPCソロモード中はプレイヤー＋NPCのコマをマスに重ねて表示する
+    if(id==="lifeBoard"&&!(view&&view.active)&&npcGame.active){
+      const cells3=board.querySelectorAll(".board-cell:not(.flower-cell)");
+      const byPosNpc={};
+      const addPiece=(pos,node)=>{ if(!byPosNpc[pos])byPosNpc[pos]=[]; byPosNpc[pos].push(node); };
+      const you=document.createElement("span");
+      you.className="piece-marker piece-0 me"+(npcGame.phase==="player"&&!npcGame.finished?" turn":"");
+      you.textContent="🐱";
+      you.title="あなた";
+      addPiece(life.position,you);
+      npcGame.npcs.forEach((n,i)=>{
+        const m=document.createElement("span");
+        m.className="piece-marker npc-piece piece-"+((i+1)%6)+(npcGame.phase==="npc"&&npcGame.currentIdx===i?" turn":"");
+        m.title=n.name;
+        const im=document.createElement("img");
+        im.src=window.NpcSolo.npcImgUrl(n.img);
+        im.alt=n.name;
+        m.appendChild(im);
+        const nm=document.createElement("span");
+        nm.className="npc-piece-name";
+        nm.textContent=n.name;
+        m.appendChild(nm);
+        addPiece(n.position,m);
+      });
+      Object.keys(byPosNpc).forEach((posKey)=>{
+        const cell=cells3[Number(posKey)];
+        if(!cell)return;
+        const wrap=document.createElement("span");
+        wrap.className="cell-pieces npc-cell-pieces";
+        byPosNpc[posKey].forEach((node)=>wrap.appendChild(node));
+        cell.appendChild(wrap);
+      });
+    }
     requestAnimationFrame(()=>drawRoute(board));
   }
   const job = {position:0,busy:false,skip:false,rolls:0};
   const life = {position:0,busy:false,rolls:0,skip:false,treasures:[],buildings:[],stats:{g:LIFE_STATS0.g,happy:LIFE_STATS0.happy,skill:LIFE_STATS0.skill,luck:LIFE_STATS0.luck}};
+  // ==== NPCソロモード（人生バグってます。のみ。ドクダミすごろく側は対象外） ====
+  // 選択したNPCは localStorage の dokudamiNpcIds で index -> life へ引き継ぐ。
+  // NPCが先にゴールしてもプレイヤーのサイコロは止めない（12/9の部屋バグ再発防止）。
+  const npcGame = {
+    active: false, npcs: [], phase: "player", currentIdx: -1,
+    turnSeq: 0, playerGoalTurn: null, finished: false, freshPending: false, timer: null
+  };
+  function npcActive() { return npcGame.active && !roomActive(); }
+  function npcRosterById() {
+    const map = {};
+    (window.NPC_ROSTER || []).forEach((c) => { map[c.id] = c; });
+    return map;
+  }
+  function npcNewState(c) {
+    return {
+      id: c.id, name: c.name, fullName: c.fullName || c.name, img: c.img,
+      class: c.class, mbti: c.mbti || "", params: c.params || {},
+      position: 0, rolls: 0, skip: false, treasures: [], buildings: [],
+      stats: { g: LIFE_STATS0.g, happy: LIFE_STATS0.happy, skill: LIFE_STATS0.skill, luck: LIFE_STATS0.luck },
+      goalTurn: null
+    };
+  }
+  function npcSaveState() {
+    if (!npcGame.active) return;
+    try {
+      localStorage.setItem(window.NpcSolo.NPC_STATE_KEY, JSON.stringify({
+        ids: npcGame.npcs.map((n) => n.id),
+        size: lifeBoardSize(),
+        turnSeq: npcGame.turnSeq,
+        playerGoalTurn: npcGame.playerGoalTurn,
+        finished: npcGame.finished,
+        npcs: npcGame.npcs.map((n) => ({
+          id: n.id, position: n.position, rolls: n.rolls, skip: n.skip,
+          treasures: n.treasures, buildings: n.buildings, stats: n.stats, goalTurn: n.goalTurn
+        }))
+      }));
+    } catch (e) {}
+  }
+  function npcInitLife() {
+    if (!$("lifeBoard") || !window.NpcSolo || !window.NPC_ROSTER) return;
+    if (hasRoomLink) return;
+    try {
+      if (window.DokudamiRoom && window.DokudamiRoom.getSession && window.DokudamiRoom.getSession("life")) return;
+    } catch (e) {}
+    let ids = [];
+    try { ids = JSON.parse(localStorage.getItem(window.NpcSolo.NPC_IDS_KEY) || "[]"); } catch (e) { ids = []; }
+    if (!Array.isArray(ids) || !ids.length) return;
+    const byId = npcRosterById();
+    const chars = ids.filter((id) => byId[id]).slice(0, window.NpcSolo.NPC_MAX).map((id) => byId[id]);
+    if (!chars.length) return;
+    if (lifeBoardSize() === 10) return; // 旧10マス盤面ではNPCなしの従来ソロ
+    npcGame.npcs = chars.map(npcNewState);
+    npcGame.active = true;
+    npcGame.phase = "player";
+    npcGame.currentIdx = -1;
+    npcGame.turnSeq = 0;
+    npcGame.playerGoalTurn = null;
+    npcGame.finished = false;
+    let fresh = false;
+    try { fresh = localStorage.getItem(window.NpcSolo.NPC_FRESH_KEY) === "1"; } catch (e) {}
+    npcGame.freshPending = fresh;
+    if (fresh) {
+      // 選択画面から来た直後は全員STARTから。保存済みソロ状態の復元は下で抑止する
+      life.position = 0; life.rolls = 0; life.skip = false;
+      life.treasures = []; life.buildings = [];
+      life.stats = { g: LIFE_STATS0.g, happy: LIFE_STATS0.happy, skill: LIFE_STATS0.skill, luck: LIFE_STATS0.luck };
+      try { localStorage.removeItem(window.NpcSolo.NPC_FRESH_KEY); } catch (e) {}
+    } else {
+      // 直接life.htmlを開いた場合：保存済みNPC状態があれば続きから、なければNPCはSTARTから
+      try {
+        const saved = JSON.parse(localStorage.getItem(window.NpcSolo.NPC_STATE_KEY) || "null");
+        if (saved && saved.size === lifeBoardSize() && Array.isArray(saved.npcs) &&
+            saved.ids && saved.ids.join(",") === npcGame.npcs.map((n) => n.id).join(",")) {
+          saved.npcs.forEach((sn, i) => {
+            const n = npcGame.npcs[i];
+            if (!n || sn.id !== n.id) return;
+            n.position = Math.max(0, Math.min(lifeLast(), sn.position | 0));
+            n.rolls = sn.rolls | 0;
+            n.skip = !!sn.skip;
+            n.treasures = Array.isArray(sn.treasures) ? sn.treasures.slice() : [];
+            n.buildings = Array.isArray(sn.buildings) ? sn.buildings.slice() : [];
+            if (sn.stats) n.stats = clampLifeStats(Object.assign({}, LIFE_STATS0, sn.stats));
+            n.goalTurn = typeof sn.goalTurn === "number" ? sn.goalTurn : null;
+          });
+          npcGame.turnSeq = saved.turnSeq | 0;
+          npcGame.playerGoalTurn = typeof saved.playerGoalTurn === "number" ? saved.playerGoalTurn : null;
+          npcGame.finished = !!saved.finished;
+        }
+      } catch (e) {}
+    }
+    const card = $("npcStatusCard");
+    if (card) card.hidden = false;
+    npcRenderStatus();
+    npcUpdateBanner();
+    npcSyncRollButtons();
+    updateLife();
+  }
+  function npcResetAll() {
+    if (!npcGame.active) return;
+    if (npcGame.timer) { clearTimeout(npcGame.timer); npcGame.timer = null; }
+    const byId = npcRosterById();
+    npcGame.npcs = npcGame.npcs.map((n) => npcNewState(byId[n.id] || n));
+    npcGame.phase = "player";
+    npcGame.currentIdx = -1;
+    npcGame.turnSeq = 0;
+    npcGame.playerGoalTurn = null;
+    npcGame.finished = false;
+    npcSaveState();
+    npcRenderStatus();
+    npcUpdateBanner();
+    npcSyncRollButtons();
+  }
+  function npcPlayerGoaled() { return life.position >= lifeLast(); }
+  function npcAllGoaled() {
+    return npcPlayerGoaled() && npcGame.npcs.every((n) => n.position >= lifeLast());
+  }
+  // プレイヤーのサイコロ可否は「自分のゴール」と「NPCの手番中」だけで決める。
+  // NPCがゴール済みでも絶対にグレーアウトしない。
+  function npcSyncRollButtons() {
+    if (!npcActive()) return;
+    const disabled = !window.NpcSolo.playerCanRoll({
+      finished: npcGame.finished, phase: npcGame.phase, busy: life.busy, playerGoaled: npcPlayerGoaled()
+    });
+    syncLifeRollButtons(disabled);
+    const modalBtn = $("modalRollButton");
+    if (modalBtn) modalBtn.disabled = disabled;
+  }
+  function npcSpeech(npc, kind) {
+    const line = window.NpcSolo.speechLine(kind, npc.params);
+    const el = $("npcSpeech");
+    if (el) el.textContent = npc.name + "「" + line + "」";
+    return line;
+  }
+  function npcRenderStatus() {
+    const list = $("npcStatusList");
+    if (!list || !npcGame.active) return;
+    const last = lifeLast();
+    list.innerHTML = "";
+    const rows = [{
+      name: "あなた", img: "", position: life.position, stats: life.stats,
+      goaled: npcPlayerGoaled(), isPlayer: true, current: npcGame.phase === "player" && !npcGame.finished
+    }].concat(npcGame.npcs.map((n, i) => ({
+      name: n.name, img: n.img, position: n.position, stats: n.stats,
+      goaled: n.position >= last, isPlayer: false,
+      current: npcGame.phase === "npc" && npcGame.currentIdx === i
+    })));
+    rows.forEach((r) => {
+      const li = document.createElement("li");
+      li.className = "npc-status-row" + (r.current ? " is-current" : "") + (r.goaled ? " is-goaled" : "");
+      const face = r.img
+        ? `<img class="npc-status-face" src="${window.NpcSolo.npcImgUrl(r.img)}" alt="">`
+        : `<span class="npc-status-face npc-status-face-you" aria-hidden="true">🐱</span>`;
+      li.innerHTML = face +
+        `<span class="npc-status-name">${r.name}${r.goaled ? " 🏁" : ""}</span>` +
+        `<span class="npc-status-meta">${r.goaled ? "GOAL" : "マス " + r.position + " / " + last}・${fmtNum(r.stats.g)}G</span>`;
+      list.appendChild(li);
+    });
+  }
+  function npcUpdateBanner() {
+    if (!npcActive()) return;
+    const banner = $("turnSpotlightBanner");
+    if (!banner) return;
+    banner.hidden = false;
+    const mine = npcGame.phase === "player" && !npcGame.finished;
+    const cur = npcGame.phase === "npc" ? npcGame.npcs[npcGame.currentIdx] : null;
+    banner.classList.toggle("is-my-turn", mine);
+    banner.classList.toggle("is-other-turn", !mine && !npcGame.finished);
+    banner.classList.toggle("is-game-over", npcGame.finished);
+    if ($("turnSpotlightIcon")) $("turnSpotlightIcon").textContent = npcGame.finished ? "🏁" : (mine ? "🎲" : "👥");
+    if ($("turnSpotlightTitle")) {
+      $("turnSpotlightTitle").textContent = npcGame.finished
+        ? "全員ゴール！結果発表だよ"
+        : (mine ? "あなたのターン！" : (cur ? cur.name + "のターン" : "NPCのターン"));
+    }
+    if ($("turnSpotlightSub")) {
+      $("turnSpotlightSub").textContent = npcGame.finished
+        ? "順位表をチェックしよう"
+        : (mine
+          ? (npcGame.npcs.some((n) => n.position >= lifeLast())
+            ? "先にゴールした子がいるけど、あなたのサイコロはまだ振れるよ"
+            : "サイコロを振って冒険を進めよう✨")
+          : "NPCがサイコロを振っています…");
+    }
+    if ($("turnSpotlightBadge")) {
+      $("turnSpotlightBadge").textContent = npcGame.finished ? "FINISH" : (mine ? "YOUR TURN" : "NPC TURN");
+    }
+  }
+  function npcPace(base) {
+    // NPCが多いほど1人あたりの待ち時間を短くして、1周が間延びしないようにする
+    const n = npcGame.npcs.length;
+    return n >= 4 ? Math.round(base * 0.55) : (n === 3 ? Math.round(base * 0.75) : base);
+  }
+  function npcAfterPlayerTurn() {
+    if (!npcActive()) return;
+    npcGame.turnSeq++;
+    if (npcPlayerGoaled() && npcGame.playerGoalTurn === null) {
+      npcGame.playerGoalTurn = npcGame.turnSeq;
+    }
+    npcSaveState();
+    if (npcAllGoaled()) { npcFinishGame(); return; }
+    npcGame.phase = "npc";
+    npcSyncRollButtons();
+    npcRenderStatus();
+    npcUpdateBanner();
+    npcGame.timer = setTimeout(() => npcRunTurns(0), 550);
+  }
+  function npcRunTurns(idx) {
+    if (!npcActive() || npcGame.finished) return;
+    const last = lifeLast();
+    // ゴール済みNPCは飛ばす。プレイヤーがゴール済みでもNPC全員が終わるまで回す
+    while (idx < npcGame.npcs.length && npcGame.npcs[idx].position >= last) idx++;
+    if (idx >= npcGame.npcs.length) {
+      npcGame.currentIdx = -1;
+      if (npcAllGoaled()) { npcFinishGame(); return; }
+      if (npcPlayerGoaled()) {
+        // プレイヤーはゴール済み、NPCがまだ残っている：次の周もNPCだけ進める
+        npcGame.timer = setTimeout(() => npcRunTurns(0), 550);
+        return;
+      }
+      npcGame.phase = "player";
+      npcSaveState();
+      npcRenderStatus();
+      npcUpdateBanner();
+      npcSyncRollButtons();
+      if ($("lifeTurnStatus")) $("lifeTurnStatus").textContent = "あなたのターン！サイコロを振ろう";
+      if ($("lifeGuideText")) $("lifeGuideText").textContent = "あなたの番だよ。サイコロを振って進もう♪";
+      return;
+    }
+    const npc = npcGame.npcs[idx];
+    npcGame.currentIdx = idx;
+    npcRenderStatus();
+    npcUpdateBanner();
+    updateLife();
+    if (npc.skip) {
+      npc.skip = false;
+      npcGame.turnSeq++;
+      const line = npcSpeech(npc, "rest");
+      pushLifeRecentEvent("💤", npc.name + "は1回休み", "「" + line + "」");
+      if ($("lifeTurnStatus")) $("lifeTurnStatus").textContent = npc.name + "は1回休みでやり過ごした";
+      npcSaveState();
+      npcGame.timer = setTimeout(() => npcRunTurns(idx + 1), npcPace(850));
+      return;
+    }
+    npc.rolls++;
+    npcGame.turnSeq++;
+    const n = Math.floor(Math.random() * 6) + 1; // 目は性格で操作しない
+    if ($("lifeTurnStatus")) $("lifeTurnStatus").textContent = npc.name + "がサイコロを振っています…";
+    tumbleDice($("lifeDice"), n, () => {
+      const raw = npc.position + n;
+      const landed = window.NpcSolo.landedPosition(raw, last, soloGoalRule());
+      const bounced = landed !== raw && landed < last;
+      npc.position = landed;
+      updateLife();
+      const space = lifeSpacesNow()[npc.position];
+      let detail = "🎲" + n + " → マス" + landed + (bounced ? "（行き過ぎて戻った）" : "");
+      let speechKind = "default";
+      if (npc.position >= last) {
+        if (npc.goalTurn === null) npc.goalTurn = npcGame.turnSeq;
+        detail += " 🏁ゴール！";
+        speechKind = "goal";
+      } else if (space) {
+        const res = window.NpcSolo.resolveNpcSpace(npc, space, {
+          last: last, goalRule: soloGoalRule(),
+          treasureMap: LIFE_TREASURE_MAP, buildings: LIFE_BUILDINGS
+        });
+        speechKind = res.speechKind;
+        detail += "「" + space.name + "」" + (res.notes.length ? "（" + res.notes.join("／") + "）" : "");
+        if (res.goaled && npc.goalTurn === null) npc.goalTurn = npcGame.turnSeq;
+        if (res.again && npc.position < last) {
+          const line = npcSpeech(npc, "again");
+          pushLifeRecentEvent(space.icon || "🎲", npc.name + "：" + space.name, detail + "「" + line + "」");
+          if ($("lifeTurnStatus")) $("lifeTurnStatus").textContent = npc.name + "：" + detail;
+          npcSaveState();
+          npcRenderStatus();
+          updateLife();
+          npcGame.timer = setTimeout(() => npcRunTurns(idx), npcPace(900));
+          return;
+        }
+      }
+      const line = npcSpeech(npc, speechKind);
+      pushLifeRecentEvent(space ? (space.icon || "✨") : "🏁", npc.name + "：" + (space ? space.name : "GOAL"), detail + "「" + line + "」");
+      if ($("lifeTurnStatus")) $("lifeTurnStatus").textContent = npc.name + "：" + detail;
+      if ($("lifeGuideText")) $("lifeGuideText").textContent = npc.name + "「" + line + "」";
+      npcSaveState();
+      npcRenderStatus();
+      updateLife();
+      npcGame.timer = setTimeout(() => npcRunTurns(idx + 1), npcPace(1050));
+    });
+  }
+  function npcFinishGame() {
+    npcGame.finished = true;
+    npcGame.phase = "done";
+    npcGame.currentIdx = -1;
+    npcSaveState();
+    npcRenderStatus();
+    npcUpdateBanner();
+    npcSyncRollButtons();
+    const last = lifeLast();
+    const participants = [{
+      idx: 0, name: "あなた", img: "", isPlayer: true,
+      position: life.position, rolls: life.rolls, stats: life.stats,
+      asset: calcLifeAsset(life.stats, life.buildings, life.treasures),
+      goaled: npcPlayerGoaled(), goalTurn: npcGame.playerGoalTurn,
+      buildings: life.buildings, treasures: life.treasures
+    }].concat(npcGame.npcs.map((n, i) => ({
+      idx: i + 1, name: n.name, img: n.img, isPlayer: false,
+      position: n.position, rolls: n.rolls, stats: n.stats,
+      asset: calcLifeAsset(n.stats, n.buildings, n.treasures),
+      goaled: n.position >= last, goalTurn: n.goalTurn,
+      buildings: n.buildings, treasures: n.treasures
+    })));
+    const rows = window.NpcSolo.rankingRows(participants);
+    const titles = {};
+    [["happy", "👑 最幸の人生"], ["asset", "💰 大富豪"], ["skill", "⭐ 天才肌"], ["luck", "🍀 強運の持ち主"]].forEach((pair) => {
+      let best = -1, bestIdx = -1;
+      rows.forEach((r) => {
+        const val = pair[0] === "asset" ? r.asset : (r.stats ? r.stats[pair[0]] : -1);
+        if (r.stats && val > best) { best = val; bestIdx = r.idx; }
+      });
+      if (bestIdx >= 0) titles[bestIdx] = titles[bestIdx] ? titles[bestIdx] + " ・ " + pair[1] : pair[1];
+    });
+    const list = $("resultList");
+    if (list) {
+      list.innerHTML = "";
+      const medals = ["🥇", "🥈", "🥉"];
+      rows.forEach((r, i) => {
+        const li = document.createElement("li");
+        li.className = "result-row" + (i === 0 ? " first" : "");
+        const name = document.createElement("span");
+        name.className = "result-name";
+        if (r.img) {
+          const im = document.createElement("img");
+          im.className = "result-face";
+          im.src = window.NpcSolo.npcImgUrl(r.img);
+          im.alt = "";
+          name.appendChild(im);
+        }
+        name.appendChild(document.createTextNode(
+          (medals[i] || ((i + 1) + "位")) + " " + (r.isPlayer ? "🐱 " : "") + r.name + (r.isPlayer ? "（あなた）" : "")));
+        const detail = document.createElement("span");
+        detail.className = "result-detail";
+        detail.textContent = r.goaled ? `ゴール！ サイコロ ${r.rolls} 回` : `マス ${r.position} ・ サイコロ ${r.rolls} 回`;
+        li.appendChild(name);
+        li.appendChild(detail);
+        if (r.stats) {
+          const statsLine = document.createElement("span");
+          statsLine.className = "result-detail";
+          const colInfo = (r.buildings.length || r.treasures.length)
+            ? ` ／ 🏛️${r.buildings.length} 💎${r.treasures.length}（総資産 ${fmtNum(r.asset)}G）` : "";
+          statsLine.textContent = `💰${fmtNum(r.stats.g)}G ❤${r.stats.happy} ⭐${r.stats.skill} 🍀${r.stats.luck}` + colInfo + (titles[r.idx] ? ` ／ ${titles[r.idx]}` : "");
+          li.appendChild(statsLine);
+        }
+        list.appendChild(li);
+      });
+    }
+    const modal = $("resultModal");
+    if (modal) modal.hidden = false;
+    launchConfetti();
+  }
   const jobLast = () => jobBoardSpaces.length-1;
   // renderBoard から自分のローカル位置を参照するためのヘルパー（初期化順に依存しないよう try で守る）
   function localBoardPos(id) {
@@ -1559,6 +1951,7 @@
       refreshRoomGate();
       return;
     }
+    if(npcActive()){ npcAfterPlayerTurn(); return; }
     syncLifeRollButtons(life.position>=lifeLast());
     endLifeRoomTurn();
     refreshRoomGate();
@@ -2073,7 +2466,10 @@
     const cur=lifeSpacesNow()[life.position];
     if($("lifeCurrentIcon")&&cur)$("lifeCurrentIcon").textContent=cur.icon||"🌱";
     if($("lifeCurrentName")&&cur)$("lifeCurrentName").textContent=cur.name||"START";
-    if(!roomActive())syncLifeRollButtons(life.busy||life.position>=last);
+    if(!roomActive()){
+      if(npcGame.active)npcSyncRollButtons();
+      else syncLifeRollButtons(life.busy||life.position>=last);
+    }
     updateLifeStatsPanel();
     updateCollectionUI();
     updateLifeSizePanel();
@@ -2081,12 +2477,14 @@
     updateNextGoalText(last);
     renderLifeRecentEvents();
     updateTurnSpotlight(roomView());
+    if(npcGame.active&&!roomActive()){npcRenderStatus();npcUpdateBanner();}
     scrollLifeCurrentIntoView();
     if(window.DokudamiSave)window.DokudamiSave.onUpdate("life",{position:life.position,rolls:life.rolls,skip:life.skip,stats:life.stats,treasures:life.treasures,buildings:life.buildings});
   }
   function rollLifeWith(diceEl, after) {
     if(roomLinkPending()){if($("lifeTurnStatus"))$("lifeTurnStatus").textContent="部屋に接続中… 少し待ってから振ってね";return;}
     if(roomActive()&&!roomMyTurn()){if($("lifeTurnStatus"))$("lifeTurnStatus").textContent="相手のターンだよ";return;}
+    if(npcActive()&&(npcGame.finished||npcGame.phase!=="player")){if($("lifeTurnStatus"))$("lifeTurnStatus").textContent="NPCのターンだよ。少し待ってね";return;}
     const last=lifeLast();
     if(life.busy||life.position>=last)return;
     if(life.skip){
@@ -2180,7 +2578,8 @@
     if($("lifeGuideText"))$("lifeGuideText").textContent="さあ、サイコロを振って新しい人生をはじめましょう♪";
     const g=$("boardGarden");if(g){g.innerHTML="";seedDokudami();}
     if(lifeModal)lifeModal.hidden=true;
-    syncLifeRollButtons(false);
+    if(npcGame.active)npcResetAll();
+    else syncLifeRollButtons(false);
   }
   const lifeResetButton=$("lifeResetButton");
   if(lifeResetButton)lifeResetButton.addEventListener("click",()=>{
@@ -2212,6 +2611,7 @@
       const size=Number(btn.getAttribute("data-size"))===60?60:40;
       try{localStorage.setItem("dokudamiLifeSize",String(size));}catch(e){}
       life.position=0;life.rolls=0;life.skip=false;life.treasures=[];life.buildings=[];life.stats={g:LIFE_STATS0.g,happy:LIFE_STATS0.happy,skill:LIFE_STATS0.skill,luck:LIFE_STATS0.luck};
+      if(npcGame.active)npcResetAll();
       updateLife();
       setLifeEvent("新しい人生のスタート！","サイコロを振って、いろんなイベントに出会おう。");
       if($("lifeTurnStatus"))$("lifeTurnStatus").textContent=size+"マスの人生でスタート！";
@@ -2257,8 +2657,10 @@
         b.setAttribute("aria-pressed",on?"true":"false");
       });
     }
+    const npcPanel=$("npcSelectPanel");
     function setPlayTab(tab){
       const isRoom=tab==="room";
+      if(npcPanel)npcPanel.hidden=true;
       if(soloPanel)soloPanel.hidden=isRoom;
       if(roomPanel)roomPanel.hidden=!isRoom;
       document.querySelectorAll(".play-tab-btn").forEach((b)=>{
@@ -2319,8 +2721,21 @@
         try{localStorage.setItem("dokudamiLifeSize",String(selBoard));}catch(e){}
       }
       setSoloGoalRule(selGoal,mode);
+      if(mode==="life"&&npcPanel&&window.NpcSolo&&window.NPC_ROSTER){
+        if(soloPanel)soloPanel.hidden=true;
+        if(roomPanel)roomPanel.hidden=true;
+        npcPanel.hidden=false;
+        return;
+      }
       location.href=mode==="job"?"job.html":"life.html";
     });
+    if(mode==="life"&&npcPanel&&window.NpcSolo){
+      window.NpcSolo.initNpcSelect({
+        onStart:()=>{ location.href="life.html"; },
+        onSolo:()=>{ location.href="life.html"; },
+        onBack:()=>setPlayTab("solo")
+      });
+    }
     paintSoloBoard();
     paintSoloGoal();
     // 招待URLで開かれていた場合はモーダルを部屋参加タブで開いておく
@@ -2348,6 +2763,7 @@
   });
   // 保存済み状態の復元（save.js があれば）。復元完了まで save.js 側で保存を保留し、
   // 読み込んだ続きを 0 で上書きしない。
+  npcInitLife();
   if(window.DokudamiSave){
     const _mode=$("jobBoard")?"job":($("lifeBoard")?"life":null);
     if(_mode){
@@ -2357,6 +2773,11 @@
       if(!inRoom&&!hasRoomLink){
         window.DokudamiSave.restore(_mode,(st)=>{
           if(_mode==="job"){job.position=Math.max(0,Math.min(jobLast(),st.position|0));job.skip=!!st.skip;updateJob();}
+          else if(npcGame.freshPending){
+            // NPC選択直後の新規ゲーム：保存済みソロ状態では上書きしない
+            npcGame.freshPending=false;
+            updateLife();
+          }
           else{
             life.position=Math.max(0,Math.min(lifeLast(),st.position|0));
             if(typeof st.rolls==="number")life.rolls=st.rolls;

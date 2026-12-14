@@ -1,0 +1,213 @@
+// NPCソロモードのロジックテスト（node tests/npc-mode-test.mjs）
+import assert from "node:assert";
+import fs from "node:fs";
+import vm from "node:vm";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const Npc = require("../npc.js");
+
+// ロスター読み込み
+const rosterSrc = fs.readFileSync(new URL("../npc-roster.js", import.meta.url), "utf8");
+const ctx = { window: {} };
+vm.createContext(ctx);
+vm.runInContext(rosterSrc, ctx);
+const roster = ctx.window.NPC_ROSTER;
+
+let passed = 0;
+function ok(name, fn) { fn(); passed++; console.log("ok -", name); }
+const rngSeq = (vals) => { let i = 0; return () => vals[i++ % vals.length]; };
+const baseNpc = (params) => ({
+  position: 0, rolls: 0, skip: false, treasures: [], buildings: [],
+  stats: { g: 1000, happy: 50, skill: 10, luck: 10 },
+  params: params || { emotion: 50, logic: 50, aggressiveness: 50 }
+});
+
+ok("roster sanity", () => {
+  assert.ok(roster.length > 250, "roster size " + roster.length);
+  const classes = new Set(roster.map((c) => c.class));
+  ["1-1", "1-2", "1-3", "1-4", "2-1", "2-2", "3-1", "3-2"].forEach((c) => assert.ok(classes.has(c), c));
+  roster.forEach((c) => {
+    assert.ok(c.id && c.name && c.img, JSON.stringify(c));
+    ["emotion", "logic", "aggressiveness"].forEach((k) => assert.equal(typeof c.params[k], "number"));
+  });
+  assert.equal(new Set(roster.map((c) => c.id)).size, roster.length, "unique ids");
+});
+
+ok("selection max5 / 0-start blocked / toggle off", () => {
+  let sel = [];
+  assert.equal(Npc.canStartNpc(sel), false);
+  for (let i = 0; i < 5; i++) sel = Npc.toggleSelection(sel, "c" + i).selected;
+  assert.equal(sel.length, 5);
+  assert.equal(Npc.canStartNpc(sel), true);
+  const over = Npc.toggleSelection(sel, "c5");
+  assert.equal(over.selected.length, 5);
+  assert.ok(over.error.includes("最大5人"));
+  sel = Npc.toggleSelection(sel, "c0").selected;
+  assert.equal(sel.length, 4);
+  assert.equal(Npc.canStartNpc(sel), true);
+});
+
+ok("randomSelection 3 unique", () => {
+  const sel = Npc.randomSelection(roster, 3, rngSeq([0.1, 0.5, 0.9, 0.3]));
+  assert.equal(sel.length, 3);
+  assert.equal(new Set(sel).size, 3);
+});
+
+ok("choice by personality (cat give-all vs keep)", () => {
+  const choices = [
+    { label: "貢ぐ", fx: { gSet: 0, happy: 30 } },
+    { label: "やめておく", fx: {} }
+  ];
+  const bold = { emotion: 95, logic: 10, aggressiveness: 95 };
+  const calm = { emotion: 10, logic: 95, aggressiveness: 10 };
+  assert.equal(Npc.chooseChoiceIndex(choices, bold, 1000, () => 0.5), 0);
+  assert.equal(Npc.chooseChoiceIndex(choices, calm, 1000, () => 0.5), 1);
+  // 堅実な金策は logic 高が選ぶ
+  const money = [
+    { label: "勝負", fx: { g: -800, happy: 20 } },
+    { label: "貯金", fx: { g: 200 } }
+  ];
+  assert.equal(Npc.chooseChoiceIndex(money, calm, 1000, () => 0.5), 1);
+});
+
+ok("resolve fx / rest / again / dice event", () => {
+  const npc = baseNpc();
+  let r = Npc.resolveNpcSpace(npc, { name: "x", fx: { g: 500, happy: 5 } }, { last: 39 });
+  assert.equal(npc.stats.g, 1500);
+  assert.equal(npc.stats.happy, 55);
+  r = Npc.resolveNpcSpace(npc, { name: "休み", rest: true }, { last: 39 });
+  assert.equal(npc.skip, true);
+  assert.equal(r.speechKind, "rest");
+  npc.skip = false;
+  r = Npc.resolveNpcSpace(npc, { name: "運試し", again: true }, { last: 39 });
+  assert.equal(r.again, true);
+  const diceSpace = { name: "一攫千金", dice: { threshold: 4, winFx: { g: 2000 }, loseFx: { g: -500 }, winText: "大成功", loseText: "失敗" } };
+  r = Npc.resolveNpcSpace(npc, diceSpace, { last: 39, rng: () => 0.99 }); // 6
+  assert.equal(r.diceRoll, 6);
+  assert.equal(npc.stats.g, 3500);
+  r = Npc.resolveNpcSpace(npc, diceSpace, { last: 39, rng: () => 0 }); // 1
+  assert.equal(r.diceRoll, 1);
+  assert.equal(npc.stats.g, 3000);
+});
+
+ok("move bounce exact / easy goal", () => {
+  const npc = baseNpc(); npc.position = 37;
+  Npc.resolveNpcSpace(npc, { name: "ワープ", move: 3 }, { last: 39, goalRule: "exact" });
+  assert.equal(npc.position, 38); // 40 -> 跳ね返り 38
+  const npc2 = baseNpc(); npc2.position = 37;
+  const r = Npc.resolveNpcSpace(npc2, { name: "ワープ", move: 3 }, { last: 39, goalRule: "easy" });
+  assert.equal(npc2.position, 39);
+  assert.equal(r.goaled, true);
+  const npc3 = baseNpc(); npc3.position = 2;
+  Npc.resolveNpcSpace(npc3, { name: "戻る", move: -3 }, { last: 39, goalRule: "exact" });
+  assert.equal(npc3.position, 0);
+});
+
+ok("treasure duplicate + synergy + building purchase", () => {
+  const treasureMap = { cat_bell: { name: "招き白猫のすず", fx: { happy: 10, luck: 5 } } };
+  const buildings = [
+    { id: "cottage", name: "こもれびコテージ", cost: 600, value: 950, fx: { happy: 10 } },
+    { id: "castle", name: "ドリーミーキャッスル", cost: 2500, value: 4200, fx: { happy: 18 } }
+  ];
+  const npc = baseNpc({ emotion: 50, logic: 50, aggressiveness: 80 });
+  npc.stats.g = 3000;
+  let r = Npc.resolveNpcSpace(npc, { name: "出会い", treasure: "cat_bell" },
+    { last: 39, treasureMap, buildings, rng: () => 0.5 });
+  assert.deepEqual(npc.treasures, ["cat_bell"]);
+  assert.equal(r.bought, "castle"); // 買える中で一番高い建物
+  assert.equal(npc.stats.g, 500);
+  const gBefore = npc.stats.g;
+  r = Npc.resolveNpcSpace(npc, { name: "出会い", treasure: "cat_bell" },
+    { last: 39, treasureMap, buildings, rng: () => 0.5 });
+  assert.equal(r.bought, "cottage"); // 重複お宝ボーナス+300で買えるようになった
+  assert.equal(npc.stats.g, gBefore + 300 - 600);
+  // 論理派は手元資金を残す
+  const logicNpc = baseNpc({ emotion: 10, logic: 95, aggressiveness: 10 });
+  logicNpc.stats.g = 700;
+  assert.equal(Npc.shouldBuyBuilding(logicNpc.params, logicNpc.stats, buildings[0], () => 0.5), false);
+  const aggNpc = baseNpc({ emotion: 50, logic: 50, aggressiveness: 95 });
+  aggNpc.stats.g = 550; // 600に少し足りないが踏み切る
+  assert.equal(Npc.shouldBuyBuilding(aggNpc.params, aggNpc.stats, buildings[0], () => 0.5), true);
+});
+
+ok("playerCanRoll ignores NPC goal (Dec 9 regression)", () => {
+  assert.equal(Npc.playerCanRoll({ finished: false, phase: "player", busy: false, playerGoaled: false }), true);
+  assert.equal(Npc.playerCanRoll({ finished: false, phase: "npc", busy: false, playerGoaled: false }), false);
+  assert.equal(Npc.playerCanRoll({ finished: false, phase: "player", busy: false, playerGoaled: true }), false);
+  assert.equal(Npc.playerCanRoll({ finished: true, phase: "player", busy: false, playerGoaled: false }), false);
+});
+
+ok("ranking order", () => {
+  const rows = Npc.rankingRows([
+    { idx: 0, name: "あなた", isPlayer: true, position: 39, rolls: 12, goaled: true, goalTurn: 30, stats: { g: 500 }, asset: 500 },
+    { idx: 1, name: "先ゴール", position: 39, rolls: 9, goaled: true, goalTurn: 20, stats: { g: 100 }, asset: 100 },
+    { idx: 2, name: "未ゴール遠い", position: 30, rolls: 12, goaled: false, goalTurn: null, stats: { g: 9999 }, asset: 9999 },
+    { idx: 3, name: "未ゴール近い", position: 35, rolls: 12, goaled: false, goalTurn: null, stats: { g: 0 }, asset: 0 }
+  ]);
+  assert.deepEqual(rows.map((r) => r.name), ["先ゴール", "あなた", "未ゴール近い", "未ゴール遠い"]);
+});
+
+ok("full game simulation: NPC goals first, player keeps rolling", () => {
+  const last = 39;
+  const spaces = Array.from({ length: 40 }, (_, i) => {
+    if (i === 9) return { name: "運試し", again: true };
+    if (i === 20) return { name: "休み", rest: true };
+    if (i % 7 === 3) return { name: "選択", choice: [{ label: "A", fx: { g: 300 } }, { label: "B", fx: { happy: 15 } }] };
+    return { name: "マス" + i, fx: { g: 100 } };
+  });
+  const buildings = [{ id: "cottage", name: "コテージ", cost: 600, value: 950, fx: { happy: 10 } }];
+  const rng = rngSeq([0.13, 0.57, 0.91, 0.34, 0.72, 0.05, 0.48, 0.86, 0.26, 0.63]);
+  const npcs = roster.slice(0, 5).map((c) => ({ ...baseNpc(c.params), name: c.name, goalTurn: null }));
+  const player = { position: 0, rolls: 0, skip: false, goalTurn: null };
+  let turnSeq = 0, playerRollsAfterNpcGoal = 0, guard = 0;
+  const rollDie = () => Math.floor(rng() * 6) + 1;
+  while (guard++ < 500) {
+    const allGoaled = player.position >= last && npcs.every((n) => n.position >= last);
+    if (allGoaled) break;
+    // プレイヤーの番（NPCゴール済みでも振れることを毎回確認）
+    if (player.position < last) {
+      assert.equal(Npc.playerCanRoll({ finished: false, phase: "player", busy: false, playerGoaled: false }), true);
+      turnSeq++;
+      if (player.skip) { player.skip = false; }
+      else {
+        player.rolls++;
+        if (npcs.some((n) => n.position >= last)) playerRollsAfterNpcGoal++;
+        player.position = Npc.landedPosition(player.position + rollDie(), last, "easy");
+        const sp = spaces[player.position];
+        if (sp && sp.rest) player.skip = true;
+        if (player.position >= last && player.goalTurn === null) player.goalTurn = turnSeq;
+      }
+    }
+    // NPCの番
+    for (const npc of npcs) {
+      if (npc.position >= last) continue;
+      turnSeq++;
+      if (npc.skip) { npc.skip = false; continue; }
+      let again = true, againGuard = 0;
+      while (again && againGuard++ < 10 && npc.position < last) {
+        npc.rolls++;
+        npc.position = Npc.landedPosition(npc.position + rollDie(), last, "easy");
+        if (npc.position >= last) { npc.goalTurn = turnSeq; break; }
+        const r = Npc.resolveNpcSpace(npc, spaces[npc.position],
+          { last, goalRule: "easy", rng, buildings, treasureMap: {} });
+        again = r.again;
+        if (r.goaled && npc.goalTurn === null) npc.goalTurn = turnSeq;
+      }
+    }
+  }
+  assert.ok(guard < 500, "game terminates");
+  assert.equal(player.position, last);
+  npcs.forEach((n) => assert.equal(n.position, last));
+  assert.ok(playerRollsAfterNpcGoal > 0, "player rolled after an NPC goaled: " + playerRollsAfterNpcGoal);
+  const rows = Npc.rankingRows([
+    { idx: 0, name: "あなた", isPlayer: true, position: player.position, rolls: player.rolls, goaled: true, goalTurn: player.goalTurn, stats: { g: 1000 }, asset: 1000 },
+    ...npcs.map((n, i) => ({ idx: i + 1, name: n.name, position: n.position, rolls: n.rolls, goaled: true, goalTurn: n.goalTurn, stats: n.stats, asset: n.stats.g }))
+  ]);
+  assert.equal(rows.length, 6);
+  for (let i = 1; i < rows.length; i++) assert.ok(rows[i - 1].goalTurn <= rows[i].goalTurn);
+  console.log("   sim: player rolls=" + player.rolls + " afterNpcGoal=" + playerRollsAfterNpcGoal +
+    " winner=" + rows[0].name);
+});
+
+console.log("\n" + passed + " tests passed");
