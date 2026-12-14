@@ -783,3 +783,15 @@ html,body,button,a,input,textarea,select,label,.board-cell{touch-action:manipula
 .scenery-building{filter:drop-shadow(0 4px 6px #6b3d5438)}
 .chat-toast{pointer-events:none}
 .chat-toast .chat-toast-close{pointer-events:auto}
+
+/* 開始モーダル・ルール説明・建物解放制（2026-12-14） */
+.title-rules-btn{width:auto;margin-top:10px;padding:10px 22px}
+.rules-modal{width:min(560px,100%);max-height:min(92dvh,92vh);overflow-y:auto;text-align:left;padding:26px 26px 22px;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+.rules-modal>.eyebrow,.rules-modal>h2{text-align:center}
+.rules-body h3{margin:16px 0 4px;font-size:.98rem;color:#70435a}
+.rules-body p{margin:0;font-size:.86rem;line-height:1.75;color:#5c4a54}
+.rules-modal .primary-button{margin-top:20px}
+.start-finance-modal{text-align:left}
+.start-finance-modal>.eyebrow,.start-finance-modal>h2{text-align:center}
+.town-item-card.locked{opacity:.75;background:#faf7f8;border-style:dashed}
+.town-item-card.locked .town-item-icon{background:#f3eef0}

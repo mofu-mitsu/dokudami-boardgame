@@ -461,6 +461,13 @@
       picked.push(sp.name);
       return true;
     };
+    // 建物の解放マスを各建物1つずつ保証（解放できない建物が出ないように）
+    const unlockMap = (window.NpcSolo && window.NpcSolo.BUILDING_UNLOCK_SPACES) || {};
+    Object.keys(unlockMap).forEach((id) => {
+      if (picked.some((n) => unlockMap[id].indexOf(n) >= 0)) return;
+      const cands = shuffleArr(all.filter((sp) => unlockMap[id].indexOf(sp.name) >= 0));
+      if (cands.length) tryPick(cands[0], true);
+    });
     // まず悪いマスを目標数まで（上限を守りつつ、足りなければ上限緩和）
     badPool.forEach((sp) => { if (picked.length < badTarget) tryPick(sp, false); });
     badPool.forEach((sp) => { if (picked.length < badTarget) tryPick(sp, true); });
@@ -645,6 +652,28 @@
       ? window.NpcSolo.claimInsurance(life) : 0;
     if (payout > 0 && notes) notes.push("🛡️ 保険金が下りた！（+" + fmtNum(payout) + "G／保険はここで終了）");
     return payout;
+  }
+  // 建物の解放（ソロ/NPCのみ。部屋では従来通り最初から買える）
+  function buildingUnlocked(id) {
+    if (roomActive()) return true;
+    return (life.buildings || []).includes(id) || (life.unlockedBuildings || []).includes(id);
+  }
+  function checkBuildingUnlock(space, notes) {
+    if (!space || roomActive() || !window.NpcSolo || !window.NpcSolo.unlockBuildingsForSpace) return [];
+    const fresh = window.NpcSolo.unlockBuildingsForSpace(life, space.name);
+    fresh.forEach((id) => {
+      const b = LIFE_BUILDING_MAP[id];
+      if (!b) return;
+      const afford = life.stats.g >= b.cost;
+      const line = "🔓 「" + b.name + "」が解放されたよ！" +
+        (afford ? "今の所持金でマイタウンから建てられるよ（" + fmtNum(b.cost) + "G）"
+                : "マイタウンで建てられるようになったよ（" + fmtNum(b.cost) + "G）");
+      if (notes) notes.push(line);
+      pushLifeRecentEvent("🔓", "建物が解放された", b.name + "（" + fmtNum(b.cost) + "G）がマイタウンで建築可能になった");
+      showGuideToast(line);
+      if (afford && typeof buildingHintNotified !== "undefined") buildingHintNotified.add(id);
+    });
+    return fresh;
   }
   function lifeSalaryAmount(stats, job) {
     if (window.NpcSolo && window.NpcSolo.salaryAmount) return window.NpcSolo.salaryAmount(stats, job);
@@ -1095,7 +1124,7 @@
     requestAnimationFrame(()=>drawRoute(board));
   }
   const job = {position:0,busy:false,skip:false,rolls:0};
-  const life = {position:0,busy:false,rolls:0,skip:false,treasures:[],buildings:[],land:0,job:null,stocks:0,insured:false,stats:{g:LIFE_STATS0.g,happy:LIFE_STATS0.happy,skill:LIFE_STATS0.skill,luck:LIFE_STATS0.luck}};
+  const life = {position:0,busy:false,rolls:0,skip:false,treasures:[],buildings:[],unlockedBuildings:[],land:0,job:null,stocks:0,insured:false,stats:{g:LIFE_STATS0.g,happy:LIFE_STATS0.happy,skill:LIFE_STATS0.skill,luck:LIFE_STATS0.luck}};
   // ==== NPCソロモード（人生バグってます。のみ。ドクダミすごろく側は対象外） ====
   // 選択したNPCは localStorage の dokudamiNpcIds で index -> life へ引き継ぐ。
   // NPCが先にゴールしてもプレイヤーのサイコロは止めない（12/9の部屋バグ再発防止）。
@@ -1116,7 +1145,7 @@
       gender: c.gender || "", catchphrase: c.catchphrase || "", dialect: c.dialect || "",
       firstPerson: c.firstPerson || "", socionics: c.socionics || "",
       enneagram: c.enneagram || "", personality: c.personality || "",
-      position: 0, rolls: 0, skip: false, treasures: [], buildings: [], land: 0, job: null, stocks: 0, insured: false,
+      position: 0, rolls: 0, skip: false, treasures: [], buildings: [], unlockedBuildings: [], land: 0, job: null, stocks: 0, insured: false,
       stats: { g: LIFE_STATS0.g, happy: LIFE_STATS0.happy, skill: LIFE_STATS0.skill, luck: LIFE_STATS0.luck },
       goalTurn: null
     };
@@ -1133,7 +1162,7 @@
         stockPrice: stockPriceNow(),
         npcs: npcGame.npcs.map((n) => ({
           id: n.id, position: n.position, rolls: n.rolls, skip: n.skip,
-          treasures: n.treasures, buildings: n.buildings, land: n.land || 0, job: n.job || null,
+          treasures: n.treasures, buildings: n.buildings, unlockedBuildings: n.unlockedBuildings || [], land: n.land || 0, job: n.job || null,
           stocks: n.stocks || 0, insured: !!n.insured,
           stats: n.stats, goalTurn: n.goalTurn
         }))
@@ -1167,7 +1196,7 @@
       // 選択画面から来た直後は全員STARTから。保存済みソロ状態の復元は下で抑止する
       if (randomBoardEnabled()) newRandomBoard(lifeBoardSize());
       life.position = 0; life.rolls = 0; life.skip = false;
-      life.treasures = []; life.buildings = []; life.land = 0; life.job = null; life.stocks = 0; life.insured = false; setStockPrice(500);
+      life.treasures = []; life.buildings = []; life.unlockedBuildings = []; life.land = 0; life.job = null; life.stocks = 0; life.insured = false; setStockPrice(500);
       life.stats = { g: LIFE_STATS0.g, happy: LIFE_STATS0.happy, skill: LIFE_STATS0.skill, luck: LIFE_STATS0.luck };
       try { localStorage.removeItem(window.NpcSolo.NPC_FRESH_KEY); } catch (e) {}
     } else {
@@ -1184,6 +1213,7 @@
             n.skip = !!sn.skip;
             n.treasures = Array.isArray(sn.treasures) ? sn.treasures.slice() : [];
             n.buildings = Array.isArray(sn.buildings) ? sn.buildings.slice() : [];
+            n.unlockedBuildings = Array.isArray(sn.unlockedBuildings) ? sn.unlockedBuildings.slice() : n.buildings.slice();
             n.land = sn.land | 0;
             n.stocks = Math.max(0, sn.stocks | 0);
             n.insured = !!sn.insured;
@@ -1693,7 +1723,7 @@
   function endLifeRoomTurn(){
     const v=roomView();
     if(!roomActive()||(v&&v.game_over))return;
-    if(roomMyTurn())window.DokudamiRoom.move({position:life.position,rolls:life.rolls,skip:life.skip,stats:life.stats,treasures:life.treasures,buildings:life.buildings,land:life.land||0,job:life.job||null}).catch(()=>{});
+    if(roomMyTurn())window.DokudamiRoom.move({position:life.position,rolls:life.rolls,skip:life.skip,stats:life.stats,treasures:life.treasures,buildings:life.buildings,unlockedBuildings:life.unlockedBuildings||[],land:life.land||0,job:life.job||null}).catch(()=>{});
   }
   let lastTurnBannerKey = "";
   let turnPopTimer = null;
@@ -2445,6 +2475,7 @@
       return;
     }
     const notes=[];
+    checkBuildingUnlock(space, notes);
     // 給料日：5回振るごと（職種とスキルで金額が変わる）
     if(life.rolls>0&&life.rolls%5===0&&!roomActive()){
       const pay=lifeSalaryAmount(life.stats,life.job);
@@ -2740,6 +2771,7 @@
   }
   function updateStockUI(){
     const price=stockPriceNow();
+    if(typeof renderStartFinanceModal==="function")renderStartFinanceModal();
     const arrow=price>lifeStockPrevPrice?" ↑":(price<lifeStockPrevPrice?" ↓":"");
     if($("sideStockPrice"))$("sideStockPrice").textContent=fmtNum(price)+" G"+arrow;
     if($("sideStockHold"))$("sideStockHold").textContent=(life.stocks||0)+"株・"+(life.insured?"🛡️加入中":"未加入");
@@ -2799,6 +2831,11 @@
     if(buildPanel){
       buildPanel.innerHTML=LIFE_BUILDINGS.map((b)=>{
         const owned=bList.includes(b.id);
+        const unlocked=buildingUnlocked(b.id);
+        if(!owned&&!unlocked){
+          const hint=(window.NpcSolo&&window.NpcSolo.BUILDING_UNLOCK_HINT&&window.NpcSolo.BUILDING_UNLOCK_HINT[b.id])||"特定のマス";
+          return `<article class="town-item-card locked"><div class="town-item-icon">❓</div><div class="town-item-body"><h3>？？？</h3><p>特定のマスで解放（ヒント：${hint}に止まると解放）</p><div class="town-item-meta"><span>🔒 未解放</span></div></div><div class="town-item-act"><button class="action-button" type="button" disabled>未解放</button></div></article>`;
+        }
         const afford=life.stats.g>=b.cost;
         const action=owned
           ? `<span class="town-owned-badge">建築済み ✓</span>`
@@ -2830,6 +2867,7 @@
     if(!item)return;
     const arr=isB?(life.buildings=Array.isArray(life.buildings)?life.buildings:[]):(life.treasures=Array.isArray(life.treasures)?life.treasures:[]);
     if(arr.includes(id)||life.stats.g<item.cost)return;
+    if(isB&&!buildingUnlocked(id))return;
     life.stats=clampLifeStats(Object.assign({},life.stats,{g:life.stats.g-item.cost}));
     arr.push(id);
     applyLifeFx(item.fx);
@@ -2847,6 +2885,13 @@
     }
   }
   (function initTownModal(){
+    if($("startStockBuy1Btn"))$("startStockBuy1Btn").addEventListener("click",()=>{tradeStock(1);renderStartFinanceModal();});
+    if($("startStockBuy5Btn"))$("startStockBuy5Btn").addEventListener("click",()=>{tradeStock(5);renderStartFinanceModal();});
+    if($("startInsuranceJoinBtn"))$("startInsuranceJoinBtn").addEventListener("click",()=>{joinLifeInsurance();renderStartFinanceModal();});
+    if($("startFinanceLaterBtn"))$("startFinanceLaterBtn").addEventListener("click",closeStartFinanceModal);
+    if($("closeStartFinanceModal"))$("closeStartFinanceModal").addEventListener("click",closeStartFinanceModal);
+    const sfm=$("startFinanceModal");
+    if(sfm)sfm.addEventListener("click",(e)=>{if(e.target===sfm)closeStartFinanceModal();});
     const tm=$("townModal");
     if(!tm)return;
     const openFn=()=>{
@@ -3071,11 +3116,36 @@
   function showStartGuide() {
     if (startGuideShown || roomActive() || roomLinkPending()) return;
     startGuideShown = true;
-    const line = "🏙️ マイタウンでは保険（300G）と株（今" + fmtNum(stockPriceNow()) + "G）が買えるよ。「建物を建てる・図鑑を見る」からいつでもどうぞ！";
+    const line = "🏙️ スタート！株と保険は今ここでも、マイタウンでもいつでも買えるよ。建物は特定のマスで解放されるよ。";
     if ($("lifeGuideText")) $("lifeGuideText").textContent = line;
-    pushLifeRecentEvent("🏙️", "マイタウン案内", "保険300G・株はマイタウンでいつでも買えるよ。建物もいつでも建てられるよ");
-    showGuideToast(line);
+    pushLifeRecentEvent("🏙️", "マイタウン案内", "保険300G・株は開始モーダルとマイタウンで買えるよ。建物は特定のマスで解放されるよ");
     renderLifeRecentEvents();
+    openStartFinanceModal();
+  }
+  // ---- 開始時モーダル（株・保険をその場で買える） ----
+  function renderStartFinanceModal() {
+    const modal = $("startFinanceModal");
+    if (!modal) return;
+    const price = stockPriceNow();
+    const canShop = canShopLifeNow() && !roomActive();
+    if ($("startFinanceG")) $("startFinanceG").textContent = fmtNum(life.stats.g) + " G";
+    if ($("startStockPrice")) $("startStockPrice").textContent = fmtNum(price) + " G";
+    if ($("startStockHold")) $("startStockHold").textContent = (life.stocks || 0) + "株（評価額 " + fmtNum((life.stocks || 0) * price) + "G）";
+    if ($("startInsuranceState")) $("startInsuranceState").textContent = life.insured ? "加入中 ✓" : "未加入";
+    const b1 = $("startStockBuy1Btn"), b5 = $("startStockBuy5Btn"), ins = $("startInsuranceJoinBtn");
+    if (b1) b1.disabled = !canShop || life.stats.g < price;
+    if (b5) b5.disabled = !canShop || life.stats.g < price * 5;
+    if (ins) { ins.disabled = !canShop || !!life.insured || life.stats.g < 300; ins.textContent = life.insured ? "保険 加入済み ✓" : "保険に加入（300G）"; }
+  }
+  function openStartFinanceModal() {
+    const modal = $("startFinanceModal");
+    if (!modal || roomActive()) return;
+    modal.hidden = false;
+    renderStartFinanceModal();
+  }
+  function closeStartFinanceModal() {
+    const modal = $("startFinanceModal");
+    if (modal) modal.hidden = true;
   }
   function resetGuideHints() {
     startGuideShown = false;
@@ -3086,9 +3156,9 @@
     if (roomActive() || roomLinkPending() || life.busy) return;
     if (npcGame.active && (npcGame.finished || npcGame.phase !== "player")) return;
     if (life.position >= lifeLast()) return;
-    const affordable = LIFE_BUILDINGS.filter((b) => !(life.buildings || []).includes(b.id) && life.stats.g >= b.cost);
+    const affordable = LIFE_BUILDINGS.filter((b) => !(life.buildings || []).includes(b.id) && buildingUnlocked(b.id) && life.stats.g >= b.cost);
     if (!buildingHintInitialized) {
-      // 開始時点で買える分は開始案内に含めるので、ここでは通知済みにしておく
+      // 解放済みで買える分は開始案内・解放案内に含めるので、ここでは通知済みにしておく
       buildingHintInitialized = true;
       affordable.forEach((b) => buildingHintNotified.add(b.id));
       return;
@@ -3224,7 +3294,7 @@
     if(life.busy)return;
     lastLifeRollSummary="";
     if(randomBoardEnabled())newRandomBoard(lifeBoardSize());
-    life.position=0;life.rolls=0;life.skip=false;life.treasures=[];life.buildings=[];life.land=0;life.job=null;life.stocks=0;life.insured=false;setStockPrice(500);lifeRecentEvents.length=0;life.stats={g:LIFE_STATS0.g,happy:LIFE_STATS0.happy,skill:LIFE_STATS0.skill,luck:LIFE_STATS0.luck};updateLife();
+    life.position=0;life.rolls=0;life.skip=false;life.treasures=[];life.buildings=[];life.unlockedBuildings=[];life.land=0;life.job=null;life.stocks=0;life.insured=false;setStockPrice(500);lifeRecentEvents.length=0;life.stats={g:LIFE_STATS0.g,happy:LIFE_STATS0.happy,skill:LIFE_STATS0.skill,luck:LIFE_STATS0.luck};updateLife();
     const d=$("lifeDice");if(d)d.style.transform=diceTransforms[0];
     if($("lifeEventTitle"))$("lifeEventTitle").textContent="新しい人生のスタート！";
     if($("lifeEventText"))$("lifeEventText").textContent="サイコロを振って、いろんなイベントに出会おう。";
@@ -3269,11 +3339,14 @@
       const size=Number(btn.getAttribute("data-size"))===60?60:40;
       try{localStorage.setItem("dokudamiLifeSize",String(size));}catch(e){}
       if(randomBoardEnabled())newRandomBoard(size);
-      life.position=0;life.rolls=0;life.skip=false;life.treasures=[];life.buildings=[];life.land=0;life.job=null;life.stocks=0;life.insured=false;setStockPrice(500);life.stats={g:LIFE_STATS0.g,happy:LIFE_STATS0.happy,skill:LIFE_STATS0.skill,luck:LIFE_STATS0.luck};
+      life.position=0;life.rolls=0;life.skip=false;life.treasures=[];life.buildings=[];life.unlockedBuildings=[];life.land=0;life.job=null;life.stocks=0;life.insured=false;setStockPrice(500);life.stats={g:LIFE_STATS0.g,happy:LIFE_STATS0.happy,skill:LIFE_STATS0.skill,luck:LIFE_STATS0.luck};
       if(npcGame.active)npcResetAll();
       updateLife();
       setLifeEvent("新しい人生のスタート！","サイコロを振って、いろんなイベントに出会おう。");
       if($("lifeTurnStatus"))$("lifeTurnStatus").textContent=size+"マスの人生でスタート！";
+      resetGuideHints();
+      const sm=$("lifeSettingsModal"); if(sm)sm.hidden=true;
+      setTimeout(showStartGuide,600);
     });
   });
   if ($("lifeBoard")) updateLife();
@@ -3456,7 +3529,7 @@
     try{lifeFresh=localStorage.getItem("dokudamiLifeFresh")==="1";localStorage.removeItem("dokudamiLifeFresh");}catch(e){}
     if(lifeFresh&&!hasRoomLink){
       soloFreshPending=true;
-      life.position=0;life.rolls=0;life.skip=false;life.treasures=[];life.buildings=[];life.land=0;life.job=null;life.stocks=0;life.insured=false;setStockPrice(500);
+      life.position=0;life.rolls=0;life.skip=false;life.treasures=[];life.buildings=[];life.unlockedBuildings=[];life.land=0;life.job=null;life.stocks=0;life.insured=false;setStockPrice(500);
       life.stats={g:LIFE_STATS0.g,happy:LIFE_STATS0.happy,skill:LIFE_STATS0.skill,luck:LIFE_STATS0.luck};
       // NPCありの場合は npcInitLife 側で盤面を作り直す。ソロのみはここで作る
       let hasNpcIds=false;
@@ -3488,6 +3561,7 @@
             life.skip=!!st.skip;
             if(Array.isArray(st.treasures))life.treasures=st.treasures.slice();
             if(Array.isArray(st.buildings))life.buildings=st.buildings.slice();
+            life.unlockedBuildings=Array.isArray(st.unlockedBuildings)?st.unlockedBuildings.slice():(life.buildings||[]).slice();
             life.land=st.land|0;
             life.stocks=Math.max(0,st.stocks|0);
             life.insured=!!st.insured;
@@ -3500,6 +3574,52 @@
       }
     }
   }
+  // ---- ルール説明（タイトル画面・ゲーム画面共通） ----
+  (function initRulesModal(){
+    const btn=$("openRulesBtn");
+    if(!btn||!document.body||typeof document.body.appendChild!=="function")return;
+    const backdrop=document.createElement("div");
+    backdrop.className="modal-backdrop";
+    backdrop.id="rulesModal";
+    backdrop.hidden=true;
+    backdrop.innerHTML=`
+      <section class="roulette-modal rules-modal" role="dialog" aria-modal="true" aria-labelledby="rulesTitle">
+        <button class="modal-close" id="closeRulesModal" type="button" aria-label="閉じる">×</button>
+        <p class="eyebrow">HOW TO PLAY</p>
+        <h2 id="rulesTitle">📖 ルール説明</h2>
+        <div class="rules-body">
+          <h3>🏁 ゴールと勝敗</h3>
+          <p>サイコロを振ってGOALを目指す人生すごろく。勝敗は到着順じゃなく<b>総合スコア</b>で決まるよ。主役は<b>総資産</b>（所持金＋建物・お宝・土地・株の評価額）で、到着順ボーナス（1位2,000点〜）や幸福・スキル・運も少し加わる。早く着くより、資産を育てる方が強いこともあるよ。</p>
+          <h3>💴 給料日と職業</h3>
+          <p>サイコロを5回振るごとに給料日。金額はスキルと職業で変わる。転職マスや副業マスで職業が付くと給料が増えるよ。</p>
+          <h3>📈 株</h3>
+          <p>株価は毎ターン上下する（100〜2,000G）。開始時やマイタウンでいつでも買えて、売ることもできる。配当マス・急騰マス・暴落マスもあるよ。保有株は時価で総資産に入る。</p>
+          <h3>🛡️ 保険</h3>
+          <p>300Gで加入。悪いマスや大きな出費で500Gが支払われて保険は終了する。猫に全財産を持っていかれた時も対象だよ。</p>
+          <h3>🏠 建物（解放制）</h3>
+          <p>建物は最初から買えない。<b>特定のマスに止まると解放</b>されて、以降いつでもマイタウンから建てられる。コテージは森・実家系、カフェはカフェ系、アトリエは創作系、ねこねこランドは猫系、キャッスルは夢・星空など終盤の特別なマスがヒント。建てると資産価値が上がって家賃収入マスでも儲かる。</p>
+          <h3>🌱 土地</h3>
+          <p>土地セールで買った土地は1区画1,500Gの資産になる。家賃収入マスでも収入になるよ。</p>
+          <h3>💥 悪いマスとグリッチ</h3>
+          <p>盤面の約4分の1は悪いマス。出費・後退・1回休みなどが起きて、画面がバグったようにグリッチする。猫に全財産を貢ぐマスは強制だよ（保険があれば500G戻る）。</p>
+          <h3>🍀 運の影響</h3>
+          <p>運が高いと賭け事に勝ちやすく、たまに臨時収入。運が低いと賭けに弱く、小さな出費が起きやすい。</p>
+          <h3>🎲 ランダム盤面</h3>
+          <p>マスの並びは毎回ランダム（設定で固定盤面にもできる）。40マス／60マス、ゴールルールや終了ルールも選べる。</p>
+          <h3>🐱 NPCと遊べる</h3>
+          <p>1人プレイでは、とりの丘のキャラ一覧から最大5人のNPCを選んで一緒に遊べる。性格で選択やセリフが変わって、チャットやトーストでも喋るよ。部屋プレイでは友だちとオンライン対戦もできる。</p>
+        </div>
+        <button class="primary-button" id="rulesOkBtn" type="button">わかった！</button>
+      </section>`;
+    document.body.appendChild(backdrop);
+    const close=()=>{backdrop.hidden=true;};
+    btn.addEventListener("click",()=>{backdrop.hidden=false;});
+    const c=backdrop.querySelector("#closeRulesModal");
+    if(c)c.addEventListener("click",close);
+    const ok=backdrop.querySelector("#rulesOkBtn");
+    if(ok)ok.addEventListener("click",close);
+    backdrop.addEventListener("click",(e)=>{if(e.target===backdrop)close();});
+  })();
   seedDokudami();
   window.addEventListener("resize",()=>{
     drawRoute($("jobBoard"));

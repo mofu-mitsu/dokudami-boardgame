@@ -112,12 +112,16 @@ const appSrc = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
     "diceModal", "closeDiceModal", "modalRollButton", "resultModal", "resultList", "confettiLayer",
     "closeResult", "npcStatusCard", "npcStatusList", "npcSpeech", "turnSpotlightBanner",
     "turnSpotlightIcon", "turnSpotlightTitle", "turnSpotlightSub", "turnSpotlightBadge",
-    "turnChangePop", "lifeGuideText", "lifeScenery", "lifeMapViewport", "garden"];
+    "turnChangePop", "lifeGuideText", "lifeScenery", "lifeMapViewport", "garden",
+    "startFinanceModal", "startFinanceG", "startStockPrice", "startStockHold",
+    "startInsuranceState", "startStockBuy1Btn", "startStockBuy5Btn",
+    "startInsuranceJoinBtn", "startFinanceLaterBtn", "closeStartFinanceModal"];
   const w = makeWorld(ids);
   w.el("resultModal").hidden = true;
   w.el("lifeMissionModal").hidden = true;
   w.el("diceModal").hidden = true;
   w.el("npcStatusCard").hidden = true;
+  w.el("startFinanceModal").hidden = true;
   w.store.set("dokudamiNpcIds", JSON.stringify(["momoka"]));
   w.store.set("dokudamiNpcFresh", "1");
   w.store.set("dokudamiPlayerName", "みつき");
@@ -144,6 +148,22 @@ const appSrc = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
   assert.equal(w.el("lifeBoard").children.filter((c) => c.className.includes("board-cell")).length, 40, "40マス描画");
   assert.equal(w.el("lifeQuickRollBtn").disabled, false, "最初はプレイヤーが振れる");
   assert.ok(w.el("turnSpotlightTitle").textContent.includes("みつきのターン"), "名前入りターン表示: " + w.el("turnSpotlightTitle").textContent);
+
+  // 開始モーダル：新規開始で出て、株・保険をその場で買えて「あとで」で閉じる
+  const sleep0 = (ms) => new Promise((r) => setTimeout(r, ms));
+  await sleep0(1700); // NPC挨拶→開始モーダル
+  assert.equal(w.el("startFinanceModal").hidden, false, "開始モーダルが開く");
+  assert.ok(w.el("startStockPrice").textContent.includes("500"), "株価表示: " + w.el("startStockPrice").textContent);
+  w.el("startStockBuy1Btn").click();
+  assert.ok(w.el("startStockHold").textContent.includes("1株"), "1株購入が反映: " + w.el("startStockHold").textContent);
+  assert.ok(w.el("startFinanceG").textContent.includes("500"), "所持金500G: " + w.el("startFinanceG").textContent);
+  w.el("startInsuranceJoinBtn").click();
+  assert.ok(w.el("startInsuranceState").textContent.includes("加入中"), "保険加入が反映");
+  assert.ok(w.el("startFinanceG").textContent.includes("200"), "所持金200G: " + w.el("startFinanceG").textContent);
+  assert.equal(w.el("startStockBuy5Btn").disabled, true, "5株は買えない");
+  w.el("startFinanceLaterBtn").click();
+  assert.equal(w.el("startFinanceModal").hidden, true, "あとで閉じる");
+  console.log("ok - start finance modal (buy stock/insurance, later)");
 
   // プレイヤーが振る → ミッションを閉じる → NPCの番が自動で回って戻ってくる
   // ランダム盤面なので、選択/条件サイコロ/もう1回/休み等を解決しながら手番が戻るまで回す
@@ -174,6 +194,7 @@ const appSrc = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
   assert.ok(saved.stockPrice >= 100 && saved.stockPrice <= 2000, "株価は上下限内: " + saved.stockPrice);
   assert.equal(typeof saved.npcs[0].stocks, "number", "NPC保有株が保存される");
   assert.equal(typeof saved.npcs[0].insured, "boolean", "NPC保険状態が保存される");
+  assert.ok(Array.isArray(saved.npcs[0].unlockedBuildings), "NPC解放状態が保存される");
   console.log("ok - life NPC init + one round (speech:", w.el("npcSpeech").textContent, ")");
 }
 

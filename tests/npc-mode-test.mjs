@@ -111,24 +111,29 @@ ok("treasure duplicate + synergy + building purchase", () => {
     { id: "castle", name: "ドリーミーキャッスル", cost: 2500, value: 4200, fx: { happy: 18 } }
   ];
   const npc = baseNpc({ emotion: 50, logic: 50, aggressiveness: 80 });
-  npc.stats.g = 3000;
+  npc.stats.g = 4000;
+  npc.unlockedBuildings = ["cottage", "castle"];
   let r = Npc.resolveNpcSpace(npc, { name: "出会い", treasure: "cat_bell" },
-    { last: 39, treasureMap, buildings, rng: () => 0.5 });
+    { last: 39, treasureMap, buildings, rng: () => 0.3 });
   assert.deepEqual(npc.treasures, ["cat_bell"]);
-  assert.equal(r.bought, "castle"); // 買える中で一番高い建物
-  assert.equal(npc.stats.g, 500);
+  assert.equal(r.bought, "castle"); // 解放済みで買える中で一番高い建物
+  assert.equal(npc.stats.g, 1500);
   const gBefore = npc.stats.g;
   r = Npc.resolveNpcSpace(npc, { name: "出会い", treasure: "cat_bell" },
-    { last: 39, treasureMap, buildings, rng: () => 0.5 });
-  assert.equal(r.bought, "cottage"); // 重複お宝ボーナス+300で買えるようになった
+    { last: 39, treasureMap, buildings, rng: () => 0.3 });
+  assert.equal(r.bought, "cottage"); // 重複お宝ボーナス+300
   assert.equal(npc.stats.g, gBefore + 300 - 600);
   // 論理派は手元資金を残す
   const logicNpc = baseNpc({ emotion: 10, logic: 95, aggressiveness: 10 });
   logicNpc.stats.g = 700;
-  assert.equal(Npc.shouldBuyBuilding(logicNpc.params, logicNpc.stats, buildings[0], () => 0.5), false);
+  assert.equal(Npc.shouldBuyBuilding(logicNpc.params, logicNpc.stats, buildings[0], () => 0.1), false);
   const aggNpc = baseNpc({ emotion: 50, logic: 50, aggressiveness: 95 });
-  aggNpc.stats.g = 550; // 600に少し足りないが踏み切る
-  assert.equal(Npc.shouldBuyBuilding(aggNpc.params, aggNpc.stats, buildings[0], () => 0.5), true);
+  aggNpc.stats.g = 550; // 購入後に現金が残らないので買わない（弱体化）
+  assert.equal(Npc.shouldBuyBuilding(aggNpc.params, aggNpc.stats, buildings[0], () => 0.1), false);
+  aggNpc.stats.g = 1200; // 余裕があれば攻撃的な子は買う
+  assert.equal(Npc.shouldBuyBuilding(aggNpc.params, aggNpc.stats, buildings[0], () => 0.3), true);
+  // 確率は従来より低い：rng 0.5 では買わない
+  assert.equal(Npc.shouldBuyBuilding(aggNpc.params, aggNpc.stats, buildings[0], () => 0.5), false);
 });
 
 ok("playerCanRoll ignores NPC goal (Dec 9 regression)", () => {
@@ -136,6 +141,49 @@ ok("playerCanRoll ignores NPC goal (Dec 9 regression)", () => {
   assert.equal(Npc.playerCanRoll({ finished: false, phase: "npc", busy: false, playerGoaled: false }), false);
   assert.equal(Npc.playerCanRoll({ finished: false, phase: "player", busy: false, playerGoaled: true }), false);
   assert.equal(Npc.playerCanRoll({ finished: true, phase: "player", busy: false, playerGoaled: false }), false);
+});
+
+ok("building unlock system", () => {
+  const buildings = [
+    { id: "cottage", name: "こもれびコテージ", cost: 600, value: 950, fx: { happy: 10 } },
+    { id: "cafe", name: "森のほっとカフェ", cost: 900, value: 1450, fx: {} },
+    { id: "atelier", name: "きらめきアトリエ", cost: 1200, value: 1950, fx: {} },
+    { id: "catland", name: "ねこねこランド", cost: 1800, value: 2900, fx: {} },
+    { id: "castle", name: "ドリーミーキャッスル", cost: 2500, value: 4200, fx: {} }
+  ];
+  // マス名→解放の対応
+  assert.deepEqual(Npc.buildingUnlocksForSpace("森でのんびり"), ["cottage"]);
+  assert.deepEqual(Npc.buildingUnlocksForSpace("実家に帰る"), ["cottage"]);
+  assert.deepEqual(Npc.buildingUnlocksForSpace("カフェでまったり"), ["cafe"]);
+  assert.deepEqual(Npc.buildingUnlocksForSpace("創作活動でバズる！"), ["atelier"]);
+  assert.deepEqual(Npc.buildingUnlocksForSpace("野良猫がついてくる"), ["catland"]);
+  assert.deepEqual(Npc.buildingUnlocksForSpace("猫に全財産を貢いだ！"), ["catland"]);
+  assert.deepEqual(Npc.buildingUnlocksForSpace("ゴールまであと少し…！"), ["castle"]);
+  assert.deepEqual(Npc.buildingUnlocksForSpace("星空キャンプ"), ["castle"]);
+  assert.ok(Npc.buildingUnlocksForSpace("猫カフェで癒やされる").includes("cafe"));
+  assert.ok(Npc.buildingUnlocksForSpace("猫カフェで癒やされる").includes("catland"));
+  assert.deepEqual(Npc.buildingUnlocksForSpace("税金の支払い"), []);
+  // 未解放ではお金があっても買えない
+  const rich = baseNpc({ emotion: 50, logic: 50, aggressiveness: 95 });
+  rich.stats.g = 9999; rich.unlockedBuildings = [];
+  let r = Npc.resolveNpcSpace(rich, { name: "税金の支払い", fx: { g: -100 } },
+    { last: 39, buildings, rng: () => 0.01 });
+  assert.equal(r.bought, null);
+  assert.deepEqual(rich.buildings, []);
+  // 解放マスに止まると解放され、その場で買えることもある
+  r = Npc.resolveNpcSpace(rich, { name: "森でのんびり", fx: { happy: 10 } },
+    { last: 39, buildings, rng: () => 0.01 });
+  assert.deepEqual(r.unlocked, ["cottage"]);
+  assert.ok(rich.unlockedBuildings.includes("cottage"));
+  assert.equal(r.bought, "cottage");
+  // 解放は重複しない
+  assert.deepEqual(Npc.unlockBuildingsForSpace(rich, "実家に帰る"), []);
+  // unlockSystem:false（部屋想定）では従来通り買える
+  const roomNpc = baseNpc({ emotion: 50, logic: 50, aggressiveness: 95 });
+  roomNpc.stats.g = 9999;
+  r = Npc.resolveNpcSpace(roomNpc, { name: "税金の支払い", fx: { g: -100 } },
+    { last: 39, buildings, rng: () => 0.01, unlockSystem: false });
+  assert.equal(r.bought, "castle");
 });
 
 ok("ranking order", () => {

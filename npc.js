@@ -106,20 +106,56 @@
     });
     return best;
   }
+  // ---- 建物の解放制 ----
+  // 特定のマスに止まると建物が解放され、以降いつでも買える（プレイヤー/NPC共通）。
+  // ランダム盤面でもマス名で判定する。城は解放マスが少なく難しめ。
+  var BUILDING_UNLOCK_SPACES = {
+    cottage: ["森でのんびり", "実家に帰る", "一生のんびりスローライフ", "散歩で四つ葉", "魔法の森でアイテムゲット"],
+    cafe: ["カフェでまったり", "猫カフェで癒やされる"],
+    atelier: ["創作活動でバズる！", "手作り市で売れる", "副業が当たる", "副業拡大", "お店を開く"],
+    catland: ["猫カフェで癒やされる", "野良猫がついてくる", "猫に全財産を貢いだ！", "猫に起こされる"],
+    castle: ["ゴールまであと少し…！", "星空キャンプ", "小さな奇跡"]
+  };
+  var BUILDING_UNLOCK_HINT = {
+    cottage: "森や実家など、のんびり系のマス",
+    cafe: "カフェ系のマス",
+    atelier: "創作・副業系のマス",
+    catland: "猫系のマス",
+    castle: "夢や星空など、終盤の特別なマス"
+  };
+  function buildingUnlocksForSpace(spaceName) {
+    var out = [];
+    Object.keys(BUILDING_UNLOCK_SPACES).forEach(function (id) {
+      if (BUILDING_UNLOCK_SPACES[id].indexOf(spaceName) >= 0) out.push(id);
+    });
+    return out;
+  }
+  // entity.unlockedBuildings に解放を反映し、新しく解放された建物IDを返す
+  function unlockBuildingsForSpace(entity, spaceName) {
+    if (!entity) return [];
+    if (!Array.isArray(entity.unlockedBuildings)) entity.unlockedBuildings = [];
+    var fresh = [];
+    buildingUnlocksForSpace(spaceName).forEach(function (id) {
+      if (entity.unlockedBuildings.indexOf(id) < 0) {
+        entity.unlockedBuildings.push(id);
+        fresh.push(id);
+      }
+    });
+    return fresh;
+  }
   function shouldBuyBuilding(params, stats, building, rng) {
     var rand = typeof rng === "function" ? rng : Math.random;
     var p = params || {};
     var agg = p.aggressiveness || 0, logic = p.logic || 0, emotion = p.emotion || 0;
     if (!building || !stats) return false;
-    // 攻撃性が高い子は少し足りなくても踏み切る（不足分は所持金0で頭打ち）
-    var threshold = building.cost * (1 - Math.max(0, agg - 60) / 200);
-    if (stats.g < threshold) return false;
-    // 論理派は手元資金を残したがる（攻撃性が高ければ例外）
-    if (logic > 70 && agg < 70 && stats.g - building.cost < 300) return false;
+    // NPCが買いすぎて強くならないよう、購入後も現金を残す判断を入れる。
+    // 残したい額は論理派ほど多く、攻撃的な子ほど少ない（最低でも300Gは残す）。
+    var reserve = Math.max(300, 500 + logic * 4 - agg * 3);
+    if (stats.g < building.cost + reserve) return false;
     // 感情派は気分で見送ることがある
-    if (emotion > 70 && rand() < 0.25) return false;
-    // 全員が毎ターン即買いしないよう、攻撃性に応じた購入確率にする
-    if (rand() > 0.25 + agg / 160) return false;
+    if (emotion > 70 && rand() < 0.3) return false;
+    // 購入確率も従来より低く（攻撃性が高くても4割弱）
+    if (rand() > 0.1 + agg / 350) return false;
     return true;
   }
 
@@ -276,10 +312,19 @@
     var last = o.last;
     var rand = typeof o.rng === "function" ? o.rng : Math.random;
     var notes = [];
-    var result = { notes: notes, again: false, goaled: false, choiceLabel: "", diceRoll: null, bought: null, speechKind: "idle", salary: 0, luckEvent: null, insurancePayout: 0, stockShock: 0, dividend: 0 };
+    var result = { notes: notes, again: false, goaled: false, choiceLabel: "", diceRoll: null, bought: null, speechKind: "idle", salary: 0, luckEvent: null, insurancePayout: 0, stockShock: 0, dividend: 0, unlocked: [] };
     var badEvent = false; // 保険が下りる悪いイベントか
     if (!space) return result;
     if (npc.position >= last) { result.goaled = true; result.speechKind = "goal"; return result; }
+
+    // 建物の解放：特定のマスに止まると解放され、以降いつでも買える
+    if (o.unlockSystem !== false) {
+      result.unlocked = unlockBuildingsForSpace(npc, space.name);
+      result.unlocked.forEach(function (id) {
+        var b = (o.buildings || []).filter(function (x) { return x.id === id; })[0];
+        notes.push("🔓 「" + (b ? b.name : id) + "」が解放された！マイタウンで建てられるよ");
+      });
+    }
 
     if (isSalaryRoll(npc.rolls || 0)) {
       result.salary = salaryAmount(npc.stats, npc.job);
@@ -396,22 +441,21 @@
       return result;
     }
 
-    // 建物購入：買える中で一番高い未所有の建物を1つだけ検討する
+    // 建物購入：解放済み・未所有の中で一番高いものを1つだけ検討する（判定は1回だけ）
     if (Array.isArray(o.buildings)) {
       if (!Array.isArray(npc.buildings)) npc.buildings = [];
-      var candidates = o.buildings.filter(function (b) { return npc.buildings.indexOf(b.id) < 0; })
-        .sort(function (a, b) { return b.cost - a.cost; });
-      for (var i = 0; i < candidates.length; i++) {
-        if (shouldBuyBuilding(npc.params, npc.stats, candidates[i], rand)) {
-          var b = candidates[i];
-          npc.stats.g = Math.max(0, npc.stats.g - b.cost);
-          npc.buildings.push(b.id);
-          notes.push("「" + b.name + "」を建てた！（-" + b.cost.toLocaleString("ja-JP") + "G）");
-          notes.push.apply(notes, applyFxTo(npc.stats, b.fx));
-          result.bought = b.id;
-          if (result.speechKind === "idle") result.speechKind = "buyBuilding";
-          break;
-        }
+      var unlockedIds = o.unlockSystem === false ? null : (npc.unlockedBuildings || []);
+      var candidates = o.buildings.filter(function (b) {
+        return npc.buildings.indexOf(b.id) < 0 && (!unlockedIds || unlockedIds.indexOf(b.id) >= 0);
+      }).sort(function (a, b) { return b.cost - a.cost; });
+      var target = candidates[0];
+      if (target && shouldBuyBuilding(npc.params, npc.stats, target, rand)) {
+        npc.stats.g = Math.max(0, npc.stats.g - target.cost);
+        npc.buildings.push(target.id);
+        notes.push("「" + target.name + "」を建てた！（-" + target.cost.toLocaleString("ja-JP") + "G）");
+        notes.push.apply(notes, applyFxTo(npc.stats, target.fx));
+        result.bought = target.id;
+        if (result.speechKind === "idle") result.speechKind = "buyBuilding";
       }
     }
     var le = luckEvent(npc.stats.luck, rand);
@@ -621,6 +665,10 @@
     fxScore: fxScore,
     chooseChoiceIndex: chooseChoiceIndex,
     shouldBuyBuilding: shouldBuyBuilding,
+    BUILDING_UNLOCK_SPACES: BUILDING_UNLOCK_SPACES,
+    BUILDING_UNLOCK_HINT: BUILDING_UNLOCK_HINT,
+    buildingUnlocksForSpace: buildingUnlocksForSpace,
+    unlockBuildingsForSpace: unlockBuildingsForSpace,
     resolveNpcSpace: resolveNpcSpace,
     rankingRows: rankingRows,
     playerCanRoll: playerCanRoll,

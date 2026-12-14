@@ -46,6 +46,10 @@
         <span class="nav-btn-icon nav-icon-set" aria-hidden="true"><i class="fa-solid fa-gear"></i></span>
         <span>設定</span>
       </button>
+      <button class="top-nav-btn nav-card-btn" id="openRulesBtn" type="button">
+        <span class="nav-btn-icon" aria-hidden="true">📖</span>
+        <span>ルール</span>
+      </button>
     </nav>
 
     <div class="header-right-hud">
@@ -234,6 +238,31 @@
       </section>
     </aside>
   </main>
+
+  <div class="modal-backdrop" id="startFinanceModal" hidden>
+    <section class="roulette-modal play-modal start-finance-modal" role="dialog" aria-modal="true" aria-labelledby="startFinanceTitle">
+      <button class="modal-close" id="closeStartFinanceModal" type="button" aria-label="閉じる">×</button>
+      <p class="eyebrow">START!</p>
+      <h2 id="startFinanceTitle">🏙️ 株と保険、どうする？</h2>
+      <p class="play-modal-note">所持金 <strong id="startFinanceG">1,000 G</strong>。株は値動きで増えるかも、保険は悪いマスの備えだよ。マイタウンでもいつでも買えるから、無理しなくてOK。建物は特定のマスに止まると解放されるよ🔓</p>
+      <div class="town-finance">
+        <div class="town-finance-head"><strong>📈 株</strong><span>現在株価 <strong id="startStockPrice">500 G</strong></span></div>
+        <p class="town-finance-note">保有：<span id="startStockHold">0株</span></p>
+        <div class="town-finance-actions">
+          <button class="action-button town-finance-btn" id="startStockBuy1Btn" type="button">1株買う</button>
+          <button class="action-button town-finance-btn" id="startStockBuy5Btn" type="button">5株買う</button>
+        </div>
+      </div>
+      <div class="town-finance">
+        <div class="town-finance-head"><strong>🛡️ 保険</strong><span id="startInsuranceState">未加入</span></div>
+        <p class="town-finance-note">悪いマスや大きな出費で500G支払われるよ（支払い後に終了）。</p>
+        <div class="town-finance-actions">
+          <button class="action-button town-finance-btn" id="startInsuranceJoinBtn" type="button">保険に加入（300G）</button>
+        </div>
+      </div>
+      <button class="primary-button" id="startFinanceLaterBtn" type="button">あとで</button>
+    </section>
+  </div>
 
   <div class="modal-backdrop" id="lifeSettingsModal" hidden>
     <section class="roulette-modal play-modal" role="dialog" aria-modal="true" aria-labelledby="lifeSettingsTitle">
