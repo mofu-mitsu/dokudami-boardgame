@@ -747,8 +747,16 @@
       const animCls = recentBuiltId === id ? " just-built" : "";
       const owners = buildingOwners(id);
       if (owners.length) {
+        // 注意: CSSアニメーションのtransformはSVGのtransform属性を上書きするので、
+        // 位置決めのtranslateは外側g、アニメーションは内側gに分ける（建物が原点に飛ぶバグ防止）
+        const bName = (LIFE_BUILDING_MAP[id] && LIFE_BUILDING_MAP[id].name) || label;
+        const labelW = Math.max(64, bName.length * 11 + 20);
+        const backdrop = `<rect x="-26" y="-62" width="116" height="118" rx="18" fill="#ffffffd9" stroke="#e6bfd2" stroke-width="2"/>` +
+          `<ellipse cx="32" cy="50" rx="42" ry="7" fill="#6b3d5422"/>`;
+        const nameLabel = `<g><rect x="${32 - labelW / 2}" y="36" width="${labelW}" height="17" rx="8.5" fill="#fffaf2" stroke="#d99b66" stroke-width="1.6"/>` +
+          `<text x="32" y="48" text-anchor="middle" font-size="10" font-weight="800" fill="#6b3e56">${bName}</text></g>`;
         if (buildingImgState[id] === "ok") {
-          return `<g class="scenery-building${animCls}" transform="translate(${sp.x},${sp.y})"><image href="buildings/building-${id}.png" x="-18" y="-52" width="100" height="95" preserveAspectRatio="xMidYMax meet"/>${ownerFacesSvg(owners)}</g>`;
+          return `<g transform="translate(${sp.x},${sp.y})"><g class="scenery-building${animCls}">${backdrop}<image href="buildings/building-${id}.png" x="-18" y="-56" width="100" height="95" preserveAspectRatio="xMidYMax meet"/>${nameLabel}${ownerFacesSvg(owners)}</g></g>`;
         }
         if (!buildingImgState[id]) {
           buildingImgState[id] = "loading";
@@ -757,7 +765,7 @@
           probe.onerror = () => { buildingImgState[id] = "ng"; };
           probe.src = `buildings/building-${id}.png`;
         }
-        return `<g class="scenery-building${animCls}" transform="translate(${sp.x},${sp.y})">${svgBody}${ownerFacesSvg(owners)}</g>`;
+        return `<g transform="translate(${sp.x},${sp.y})"><g class="scenery-building${animCls}">${backdrop}<g transform="translate(-10,-30) scale(1.6)">${svgBody}</g>${nameLabel}${ownerFacesSvg(owners)}</g></g>`;
       }
       return `<g class="scenery-lot" transform="translate(${sp.x},${sp.y})" opacity="0.72"><ellipse cx="32" cy="40" rx="40" ry="10" fill="#ffffffd8" stroke="#d1a6bd" stroke-dasharray="4 3" stroke-width="1.5"/><text x="32" y="43" text-anchor="middle" font-size="10" fill="#6b3e56" font-weight="800">🌱 ${label}</text></g>`;
     };
@@ -1194,9 +1202,11 @@
     if (card) card.hidden = false;
     npcBindChat();
     if (fresh) {
+      resetGuideHints();
       npcGame.npcs.forEach((n, i) => {
         setTimeout(() => { if (npcGame.active) npcSpeech(n, "start", { noToast: i > 0 }); }, 400 + i * 650);
       });
+      setTimeout(() => { if (npcGame.active) showStartGuide(); }, 600 + npcGame.npcs.length * 650);
     }
     npcRenderStatus();
     npcUpdateBanner();
@@ -3051,6 +3061,48 @@
     else if(pct<0.72)el.textContent="夢の島から海のリゾートへ！お宝や建物も集めよう";
     else el.textContent=`伝説の洞窟を通って GOAL まであと ${last-pos} マス！`;
   }
+  // ---- 開始案内＆建物が建てられる案内 ----
+  let startGuideShown = false;
+  const buildingHintNotified = new Set();
+  let buildingHintInitialized = false;
+  function showGuideToast(line) {
+    if (typeof npcShowToast === "function") npcShowToast({ name: "ガイド🐱", img: "" }, line);
+  }
+  function showStartGuide() {
+    if (startGuideShown || roomActive() || roomLinkPending()) return;
+    startGuideShown = true;
+    const line = "🏙️ マイタウンでは保険（300G）と株（今" + fmtNum(stockPriceNow()) + "G）が買えるよ。「建物を建てる・図鑑を見る」からいつでもどうぞ！";
+    if ($("lifeGuideText")) $("lifeGuideText").textContent = line;
+    pushLifeRecentEvent("🏙️", "マイタウン案内", "保険300G・株はマイタウンでいつでも買えるよ。建物もいつでも建てられるよ");
+    showGuideToast(line);
+    renderLifeRecentEvents();
+  }
+  function resetGuideHints() {
+    startGuideShown = false;
+    buildingHintNotified.clear();
+    buildingHintInitialized = false;
+  }
+  function checkBuildingAffordHint() {
+    if (roomActive() || roomLinkPending() || life.busy) return;
+    if (npcGame.active && (npcGame.finished || npcGame.phase !== "player")) return;
+    if (life.position >= lifeLast()) return;
+    const affordable = LIFE_BUILDINGS.filter((b) => !(life.buildings || []).includes(b.id) && life.stats.g >= b.cost);
+    if (!buildingHintInitialized) {
+      // 開始時点で買える分は開始案内に含めるので、ここでは通知済みにしておく
+      buildingHintInitialized = true;
+      affordable.forEach((b) => buildingHintNotified.add(b.id));
+      return;
+    }
+    const fresh = affordable.filter((b) => !buildingHintNotified.has(b.id));
+    if (!fresh.length) return;
+    fresh.forEach((b) => buildingHintNotified.add(b.id));
+    const b = fresh[fresh.length - 1];
+    const line = "🏠 「" + b.name + "」が建てられるようになったよ（" + fmtNum(b.cost) + "G）。マイタウンからどうぞ！";
+    if ($("lifeGuideText")) $("lifeGuideText").textContent = line;
+    pushLifeRecentEvent("🏠", "建物が建てられるよ", b.name + "（" + fmtNum(b.cost) + "G）がマイタウンで建築可能になった");
+    showGuideToast(line);
+    renderLifeRecentEvents();
+  }
   function updateLife(){
     const size=lifeBoardSize();
     const spaces=lifeRenderSpaces();
@@ -3080,6 +3132,7 @@
     renderLifeRecentEvents();
     updateTurnSpotlight(roomView());
     if(npcGame.active&&!roomActive()){npcRenderStatus();npcUpdateBanner();}
+    checkBuildingAffordHint();
     scrollLifeCurrentIntoView();
     if(window.DokudamiSave)window.DokudamiSave.onUpdate("life",{position:life.position,rolls:life.rolls,skip:life.skip,stats:life.stats,treasures:life.treasures,buildings:life.buildings,land:life.land||0,job:life.job||null,stocks:life.stocks||0,insured:!!life.insured,stockPrice:stockPriceNow()});
   }
@@ -3181,6 +3234,8 @@
     if($("lifeGuideText"))$("lifeGuideText").textContent="さあ、サイコロを振って新しい人生をはじめましょう♪";
     const g=$("boardGarden");if(g){g.innerHTML="";seedDokudami();}
     if(lifeModal)lifeModal.hidden=true;
+    resetGuideHints();
+    setTimeout(showStartGuide, 600);
     if(npcGame.active)npcResetAll();
     else syncLifeRollButtons(false);
   }
@@ -3421,9 +3476,11 @@
           if(_mode==="job"){job.position=Math.max(0,Math.min(jobLast(),st.position|0));job.skip=!!st.skip;updateJob();}
           else if(npcGame.freshPending||soloFreshPending){
             // 新規ゲーム開始直後：保存済みソロ状態では上書きしない
+            const wasSoloFresh = soloFreshPending && !npcGame.active;
             npcGame.freshPending=false;
             soloFreshPending=false;
             updateLife();
+            if(wasSoloFresh){ resetGuideHints(); setTimeout(showStartGuide, 600); }
           }
           else{
             life.position=Math.max(0,Math.min(lifeLast(),st.position|0));
