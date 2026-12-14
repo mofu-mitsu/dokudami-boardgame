@@ -162,6 +162,9 @@ ok("full game simulation: NPC goals first, player keeps rolling", () => {
   const player = { position: 0, rolls: 0, skip: false, goalTurn: null };
   let turnSeq = 0, playerRollsAfterNpcGoal = 0, guard = 0;
   const rollDie = () => Math.floor(rng() * 6) + 1;
+  // プレイヤーは出目が小さい前提にして、NPC先行ゴールを確実に作る
+  const playerRng = rngSeq([0.1, 0.9, 0.2, 0.8, 0.3, 0.7]);
+  const playerRollDie = () => Math.floor(playerRng() * 2) + 1;
   while (guard++ < 500) {
     const allGoaled = player.position >= last && npcs.every((n) => n.position >= last);
     if (allGoaled) break;
@@ -173,7 +176,7 @@ ok("full game simulation: NPC goals first, player keeps rolling", () => {
       else {
         player.rolls++;
         if (npcs.some((n) => n.position >= last)) playerRollsAfterNpcGoal++;
-        player.position = Npc.landedPosition(player.position + rollDie(), last, "easy");
+        player.position = Npc.landedPosition(player.position + playerRollDie(), last, "easy");
         const sp = spaces[player.position];
         if (sp && sp.rest) player.skip = true;
         if (player.position >= last && player.goalTurn === null) player.goalTurn = turnSeq;

@@ -116,6 +116,8 @@
     if (logic > 70 && agg < 70 && stats.g - building.cost < 300) return false;
     // 感情派は気分で見送ることがある
     if (emotion > 70 && rand() < 0.25) return false;
+    // 全員が毎ターン即買いしないよう、攻撃性に応じた購入確率にする
+    if (rand() > 0.25 + agg / 160) return false;
     return true;
   }
 
