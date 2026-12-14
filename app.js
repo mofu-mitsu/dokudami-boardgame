@@ -883,7 +883,7 @@
     return {
       id: c.id, name: c.name, fullName: c.fullName || c.name, img: c.img,
       class: c.class, mbti: c.mbti || "", params: c.params || {},
-      catchphrase: c.catchphrase || "", dialect: c.dialect || "",
+      gender: c.gender || "", catchphrase: c.catchphrase || "", dialect: c.dialect || "",
       firstPerson: c.firstPerson || "", socionics: c.socionics || "",
       enneagram: c.enneagram || "", personality: c.personality || "",
       position: 0, rolls: 0, skip: false, treasures: [], buildings: [],

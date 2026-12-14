@@ -305,6 +305,10 @@
     var line = pool[Math.floor(rand() * pool.length)];
     // 一人称を効かせる（「私の城」系と、文頭に一人称を添える形）
     var fp = c.firstPerson || "";
+    // 男子キャラに「私」は使わない（一人称未設定なら性格で僕/俺）
+    if (c.gender === "male" && (!fp || fp === "私")) {
+      fp = (p.aggressiveness || 0) >= 70 ? "俺" : "僕";
+    }
     if (fp && fp !== "私") line = line.replace(/私/g, fp);
     if (fp && (kind === "good" || kind === "bad" || kind === "goal") && rand() < 0.25 &&
         line.indexOf(fp) !== 0) {
