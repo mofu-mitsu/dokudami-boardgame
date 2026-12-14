@@ -395,7 +395,9 @@
     ], theme: "sky", badge: "2択", anim: "choice" },
     { name: "引っ越しアップグレード", icon: "🏡", text: "住み心地のいい部屋へ引っ越した", fx: { g: -400, happy: 15 }, theme: "mint", badge: "❤️+15", anim: "heart" },
     { name: "資格更新＆昇給", icon: "📜", text: "資格を更新したら給料に反映された", fx: { skill: 8, g: 300 }, theme: "sky", badge: "⭐+8 / +300G", anim: "skill" },
-    { name: "株式の配当金", icon: "💹", text: "持っていた株から配当金が振り込まれた", fx: { g: 700 }, theme: "sunny", badge: "+700G", anim: "coin" },
+    { name: "株式の配当金", icon: "💹", text: "持っていた株から配当金が振り込まれた", dividend: true, theme: "sunny", badge: "配当金", anim: "coin" },
+    { name: "株が急騰！", icon: "🚀", text: "保有銘柄が話題になって株価が跳ね上がった！", stockShock: 1.6, theme: "sunny", badge: "株価↑↑", anim: "coin" },
+    { name: "株が暴落！", icon: "📉", text: "市場が荒れて株価が急落した…", stockShock: 0.55, bad: true, theme: "lavender", badge: "株価↓↓", anim: "curse" },
     { name: "フリマで売れる", icon: "🛒", text: "不用品をフリマに出したら飛ぶように売れた", fx: { g: 450, happy: 5 }, theme: "sunny", badge: "+450G", anim: "coin" },
     { name: "スキル講座を受講", icon: "🎓", text: "気になっていた講座を受けてみた", choice: [
       { label: "本気で学ぶ（-400G / ⭐+15）", fx: { g: -400, skill: 15 }, result: "スキルがぐんと伸びて給料にも効きそう" },
@@ -409,8 +411,28 @@
     { name: "お店を開く", icon: "🏪", text: "小さなお店を開くチャンスが来た", choice: [
       { label: "開業する（-700G／給料日+350G）", fx: { g: -700, happy: 10 }, job: { name: "お店のオーナー", salary: 350 }, result: "自分のお店がオープンした！" },
       { label: "まだ早いと見送る（+200G）", fx: { g: 200 }, result: "資金を温存した" }
-    ], theme: "pink", badge: "2択", anim: "choice" }
+    ], theme: "pink", badge: "2択", anim: "choice" },
+    // ---- 悪いマス（本家らしく良いマスと交互くらいに。保険が効く） ----
+    { name: "家電が壊れる", icon: "🔌", text: "洗濯機が突然止まった。修理代が痛い…", fx: { g: -450, happy: -5 }, bad: true, theme: "lavender", badge: "-450G", anim: "spend" },
+    { name: "風邪を引く", icon: "🤒", text: "熱が出て寝込んだ。薬代もかかる…", fx: { g: -200, happy: -10 }, rest: true, bad: true, theme: "lavender", badge: "1回休み", anim: "rest" },
+    { name: "財布を落とす", icon: "👛", text: "財布を落としてしまった。中身が…", fx: { g: -600, happy: -8 }, bad: true, theme: "lavender", badge: "-600G", anim: "curse" },
+    { name: "寝坊して遅刻", icon: "⏰", text: "寝坊して大事な予定に遅刻した…", move: -2, fx: { happy: -5 }, bad: true, theme: "lavender", badge: "2マス戻る", anim: "curse" },
+    { name: "推しの炎上", icon: "🔥", text: "推しが炎上して心がざわつく…", fx: { happy: -15 }, bad: true, theme: "lavender", badge: "❤️-15", anim: "curse" },
+    { name: "スマホ水没", icon: "📱", text: "スマホを水に落とした。修理か買い替えか…", fx: { g: -500, happy: -5 }, bad: true, theme: "lavender", badge: "-500G", anim: "spend" },
+    { name: "税金の支払い", icon: "🧾", text: "税金の納付書が届いた。払うしかない…", fx: { g: -700 }, bad: true, theme: "lavender", badge: "-700G", anim: "spend" },
+    { name: "車検の時期", icon: "🚗", text: "車検と整備でまとまった出費になった", fx: { g: -550, happy: -3 }, bad: true, theme: "lavender", badge: "-550G", anim: "spend" },
+    { name: "ドクダミ増殖", icon: "🌿", text: "庭のドクダミが大増殖して道をふさいだ！", move: -3, fx: { happy: -5 }, bad: true, theme: "lavender", badge: "3マス戻る", anim: "curse" },
+    { name: "引っ越し費用", icon: "📦", text: "急な引っ越しで初期費用がかさんだ", fx: { g: -650, happy: -5 }, bad: true, theme: "lavender", badge: "-650G", anim: "spend" }
   ];
+  // 悪いマス判定（ランダム盤面のバランス用）
+  function isBadLifeSpace(sp) {
+    if (!sp) return false;
+    if (sp.bad) return true;
+    if (typeof sp.move === "number" && sp.move < 0) return true;
+    if (sp.rest) return true;
+    if (sp.fx && ((sp.fx.g || 0) <= -400 || (sp.fx.happy || 0) <= -10)) return true;
+    return false;
+  }
   // ランダム盤面：中間マスをプールから抽選する（START/GOAL固定）。
   // 抽選結果は localStorage に保存し、再開しても同じ盤面を維持する。
   function randomBoardKey(size) { return "dokudamiLifeRandomBoard:" + size; }
@@ -424,25 +446,31 @@
   }
   function generateRandomBoardNames(size) {
     const need = size - 2;
-    const pool = shuffleArr(LIFE_BASE.slice(1, -1).concat(LIFE_EXTRA, LIFE_NEW_SPACES));
-    const caps = { rest: 3, moveBack: 2, again: 2, dice: 3, choice: 9 };
+    const all = LIFE_BASE.slice(1, -1).concat(LIFE_EXTRA, LIFE_NEW_SPACES);
+    const badPool = shuffleArr(all.filter(isBadLifeSpace));
+    const goodPool = shuffleArr(all.filter((sp) => !isBadLifeSpace(sp)));
+    // 本家らしく悪いマスは全体の2〜3割（40マスなら約10マス、60マスなら約15マス）
+    const badTarget = Math.min(badPool.length, Math.round(need * 0.26));
+    const caps = { rest: 4, moveBack: 3, again: 2, dice: 3, choice: 10 };
     const counts = { rest: 0, moveBack: 0, again: 0, dice: 0, choice: 0 };
     const picked = [];
     const kindOf = (sp) => sp.rest ? "rest" : (typeof sp.move === "number" && sp.move < 0) ? "moveBack"
       : sp.again ? "again" : sp.dice ? "dice" : sp.choice ? "choice" : "";
-    pool.forEach((sp) => {
-      if (picked.length >= need) return;
+    const tryPick = (sp, force) => {
+      if (picked.length >= need || picked.indexOf(sp.name) >= 0) return false;
       const k = kindOf(sp);
-      if (k && counts[k] >= caps[k]) return;
+      if (!force && k && counts[k] >= caps[k]) return false;
       if (k) counts[k]++;
       picked.push(sp.name);
-    });
-    // 上限で足りなければ残りから補充する
-    if (picked.length < need) {
-      pool.forEach((sp) => {
-        if (picked.length < need && picked.indexOf(sp.name) < 0) picked.push(sp.name);
-      });
-    }
+      return true;
+    };
+    // まず悪いマスを目標数まで（上限を守りつつ、足りなければ上限緩和）
+    badPool.forEach((sp) => { if (picked.length < badTarget) tryPick(sp, false); });
+    badPool.forEach((sp) => { if (picked.length < badTarget) tryPick(sp, true); });
+    // 残りは良いマスで埋める
+    goodPool.forEach((sp) => tryPick(sp, false));
+    goodPool.forEach((sp) => tryPick(sp, true));
+    badPool.forEach((sp) => tryPick(sp, true));
     return shuffleArr(picked).slice(0, need);
   }
   function newRandomBoard(size) {
@@ -579,12 +607,47 @@
     return { g: Math.max(0, num(src.g)), happy: c999(src.happy), skill: c999(src.skill), luck: c999(src.luck) };
   }
   const LIFE_LAND_VALUE = 1500;
-  function calcLifeAsset(stats, buildings, treasures, land) {
+  // 株・保険（ソロ/NPCのみ。部屋では使わない）
+  let lifeStockPrice = 500;
+  let lifeStockPrevPrice = 500;
+  function stockPriceNow() {
+    return (window.NpcSolo && window.NpcSolo.clampStockPrice)
+      ? window.NpcSolo.clampStockPrice(lifeStockPrice) : Math.max(100, Math.min(2000, lifeStockPrice || 500));
+  }
+  function setStockPrice(price) {
+    lifeStockPrevPrice = stockPriceNow();
+    lifeStockPrice = (window.NpcSolo && window.NpcSolo.clampStockPrice)
+      ? window.NpcSolo.clampStockPrice(price) : Math.max(100, Math.min(2000, Math.round((price || 500) / 10) * 10));
+    return lifeStockPrice;
+  }
+  // プレイヤーの手番ごとに株価が動く
+  function walkStockPrice() {
+    if (roomActive()) return;
+    const before = stockPriceNow();
+    const after = (window.NpcSolo && window.NpcSolo.nextStockPrice)
+      ? window.NpcSolo.nextStockPrice(before) : before;
+    setStockPrice(after);
+    if (after !== before && ((life.stocks || 0) > 0 || npcGame.npcs.some((n) => (n.stocks || 0) > 0))) {
+      pushLifeRecentEvent(after > before ? "📈" : "📉", "株価が動いた",
+        fmtNum(before) + "G → " + fmtNum(after) + "G");
+    }
+    updateStockUI();
+  }
+  function calcLifeAsset(stats, buildings, treasures, land, stocks) {
     let total = (stats && typeof stats.g === "number") ? stats.g : 0;
     (buildings || []).forEach((id) => { if (LIFE_BUILDING_MAP[id]) total += LIFE_BUILDING_MAP[id].value; });
     (treasures || []).forEach((id) => { if (LIFE_TREASURE_MAP[id]) total += LIFE_TREASURE_MAP[id].value; });
     total += (land || 0) * LIFE_LAND_VALUE;
+    total += (stocks || 0) * stockPriceNow();
     return total;
+  }
+  // 保険金チェック（プレイヤー用）。下りたら notes に足す
+  function claimLifeInsurance(notes, bad) {
+    if (!bad || roomActive() || !life.insured) return 0;
+    const payout = (window.NpcSolo && window.NpcSolo.claimInsurance)
+      ? window.NpcSolo.claimInsurance(life) : 0;
+    if (payout > 0 && notes) notes.push("🛡️ 保険金が下りた！（+" + fmtNum(payout) + "G／保険はここで終了）");
+    return payout;
   }
   function lifeSalaryAmount(stats, job) {
     if (window.NpcSolo && window.NpcSolo.salaryAmount) return window.NpcSolo.salaryAmount(stats, job);
@@ -1027,7 +1090,7 @@
     requestAnimationFrame(()=>drawRoute(board));
   }
   const job = {position:0,busy:false,skip:false,rolls:0};
-  const life = {position:0,busy:false,rolls:0,skip:false,treasures:[],buildings:[],land:0,job:null,stats:{g:LIFE_STATS0.g,happy:LIFE_STATS0.happy,skill:LIFE_STATS0.skill,luck:LIFE_STATS0.luck}};
+  const life = {position:0,busy:false,rolls:0,skip:false,treasures:[],buildings:[],land:0,job:null,stocks:0,insured:false,stats:{g:LIFE_STATS0.g,happy:LIFE_STATS0.happy,skill:LIFE_STATS0.skill,luck:LIFE_STATS0.luck}};
   // ==== NPCソロモード（人生バグってます。のみ。ドクダミすごろく側は対象外） ====
   // 選択したNPCは localStorage の dokudamiNpcIds で index -> life へ引き継ぐ。
   // NPCが先にゴールしてもプレイヤーのサイコロは止めない（12/9の部屋バグ再発防止）。
@@ -1048,7 +1111,7 @@
       gender: c.gender || "", catchphrase: c.catchphrase || "", dialect: c.dialect || "",
       firstPerson: c.firstPerson || "", socionics: c.socionics || "",
       enneagram: c.enneagram || "", personality: c.personality || "",
-      position: 0, rolls: 0, skip: false, treasures: [], buildings: [], land: 0, job: null,
+      position: 0, rolls: 0, skip: false, treasures: [], buildings: [], land: 0, job: null, stocks: 0, insured: false,
       stats: { g: LIFE_STATS0.g, happy: LIFE_STATS0.happy, skill: LIFE_STATS0.skill, luck: LIFE_STATS0.luck },
       goalTurn: null
     };
@@ -1062,9 +1125,11 @@
         turnSeq: npcGame.turnSeq,
         playerGoalTurn: npcGame.playerGoalTurn,
         finished: npcGame.finished,
+        stockPrice: stockPriceNow(),
         npcs: npcGame.npcs.map((n) => ({
           id: n.id, position: n.position, rolls: n.rolls, skip: n.skip,
           treasures: n.treasures, buildings: n.buildings, land: n.land || 0, job: n.job || null,
+          stocks: n.stocks || 0, insured: !!n.insured,
           stats: n.stats, goalTurn: n.goalTurn
         }))
       }));
@@ -1097,7 +1162,7 @@
       // 選択画面から来た直後は全員STARTから。保存済みソロ状態の復元は下で抑止する
       if (randomBoardEnabled()) newRandomBoard(lifeBoardSize());
       life.position = 0; life.rolls = 0; life.skip = false;
-      life.treasures = []; life.buildings = []; life.land = 0; life.job = null;
+      life.treasures = []; life.buildings = []; life.land = 0; life.job = null; life.stocks = 0; life.insured = false; setStockPrice(500);
       life.stats = { g: LIFE_STATS0.g, happy: LIFE_STATS0.happy, skill: LIFE_STATS0.skill, luck: LIFE_STATS0.luck };
       try { localStorage.removeItem(window.NpcSolo.NPC_FRESH_KEY); } catch (e) {}
     } else {
@@ -1115,10 +1180,13 @@
             n.treasures = Array.isArray(sn.treasures) ? sn.treasures.slice() : [];
             n.buildings = Array.isArray(sn.buildings) ? sn.buildings.slice() : [];
             n.land = sn.land | 0;
+            n.stocks = Math.max(0, sn.stocks | 0);
+            n.insured = !!sn.insured;
             n.job = sn.job && sn.job.name ? { name: sn.job.name, salary: sn.job.salary | 0 } : null;
             if (sn.stats) n.stats = clampLifeStats(Object.assign({}, LIFE_STATS0, sn.stats));
             n.goalTurn = typeof sn.goalTurn === "number" ? sn.goalTurn : null;
           });
+          if (typeof saved.stockPrice === "number") setStockPrice(saved.stockPrice);
           npcGame.turnSeq = saved.turnSeq | 0;
           npcGame.playerGoalTurn = typeof saved.playerGoalTurn === "number" ? saved.playerGoalTurn : null;
           npcGame.finished = !!saved.finished;
@@ -1292,9 +1360,11 @@
     list.innerHTML = "";
     const rows = [{
       name: playerName(), img: "", position: life.position, stats: life.stats,
+      stocks: life.stocks || 0, insured: !!life.insured,
       goaled: npcPlayerGoaled(), isPlayer: true, current: npcGame.phase === "player" && !npcGame.finished
     }].concat(npcGame.npcs.map((n, i) => ({
       name: n.name, img: n.img, position: n.position, stats: n.stats,
+      stocks: n.stocks || 0, insured: !!n.insured,
       goaled: n.position >= last, isPlayer: false,
       current: npcGame.phase === "npc" && npcGame.currentIdx === i
     })));
@@ -1307,7 +1377,7 @@
       const escName = String(r.name).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
       li.innerHTML = face +
         `<span class="npc-status-name">${escName}${r.goaled ? " 🏁" : ""}</span>` +
-        `<span class="npc-status-meta">${r.goaled ? "GOAL" : "マス " + r.position + " / " + last}・${fmtNum(r.stats.g)}G</span>`;
+        `<span class="npc-status-meta">${r.goaled ? "GOAL" : "マス " + r.position + " / " + last}・${fmtNum(r.stats.g)}G${r.stocks ? "・📈" + r.stocks + "株" : ""}${r.insured ? "・🛡️" : ""}</span>`;
       list.appendChild(li);
     });
   }
@@ -1347,6 +1417,7 @@
   }
   function npcAfterPlayerTurn() {
     if (!npcActive()) return;
+    walkStockPrice();
     npcGame.turnSeq++;
     if (npcPlayerGoaled() && npcGame.playerGoalTurn === null) {
       npcGame.playerGoalTurn = npcGame.turnSeq;
@@ -1423,10 +1494,22 @@
       } else if (space) {
         const res = window.NpcSolo.resolveNpcSpace(npc, space, {
           last: last, goalRule: soloGoalRule(),
-          treasureMap: LIFE_TREASURE_MAP, buildings: LIFE_BUILDINGS
+          treasureMap: LIFE_TREASURE_MAP, buildings: LIFE_BUILDINGS,
+          stockPrice: stockPriceNow()
         });
+        if (res.stockShock && window.NpcSolo.shockStockPrice) {
+          setStockPrice(window.NpcSolo.shockStockPrice(stockPriceNow(), res.stockShock));
+        }
         speechKind = res.speechKind;
         detail += "「" + space.name + "」" + (res.notes.length ? "（" + res.notes.join("／") + "）" : "");
+        // NPCの株・保険判断（性格で、毎ターン必ずではない）
+        if (npc.position < last && window.NpcSolo.npcFinanceAction) {
+          const fin = window.NpcSolo.npcFinanceAction(npc, stockPriceNow());
+          if (fin) {
+            detail += "／" + fin.note;
+            if (speechKind === "idle") speechKind = fin.speechKind;
+          }
+        }
         if (res.goaled && npc.goalTurn === null) npc.goalTurn = npcGame.turnSeq;
         if (res.again && npc.position < last) {
           const line = npcSpeech(npc, "again");
@@ -1465,15 +1548,17 @@
     const participants = [{
       idx: 0, name: playerName(), img: "", isPlayer: true,
       position: life.position, rolls: life.rolls, stats: life.stats,
-      asset: calcLifeAsset(life.stats, life.buildings, life.treasures, life.land),
+      asset: calcLifeAsset(life.stats, life.buildings, life.treasures, life.land, life.stocks),
       goaled: npcPlayerGoaled(), goalTurn: npcGame.playerGoalTurn,
-      buildings: life.buildings, treasures: life.treasures, land: life.land || 0
+      buildings: life.buildings, treasures: life.treasures, land: life.land || 0,
+      stocks: life.stocks || 0, insured: !!life.insured
     }].concat(npcGame.npcs.map((n, i) => ({
       idx: i + 1, name: n.name, img: n.img, isPlayer: false,
       position: n.position, rolls: n.rolls, stats: n.stats,
-      asset: calcLifeAsset(n.stats, n.buildings, n.treasures, n.land),
+      asset: calcLifeAsset(n.stats, n.buildings, n.treasures, n.land, n.stocks),
       goaled: n.position >= last, goalTurn: n.goalTurn,
-      buildings: n.buildings, treasures: n.treasures, land: n.land || 0
+      buildings: n.buildings, treasures: n.treasures, land: n.land || 0,
+      stocks: n.stocks || 0, insured: !!n.insured
     })));
     const rows = window.NpcSolo.rankingRows(participants);
     const titles = {};
@@ -1565,7 +1650,9 @@
           const statsLine = document.createElement("span");
           statsLine.className = "result-detail";
           const colInfo = ` ／ 🏛️${r.buildings.length} 💎${r.treasures.length}` +
-            ((r.land || 0) ? ` 🏡土地${r.land}` : "") + `（総資産 ${fmtNum(r.asset)}G）`;
+            ((r.land || 0) ? ` 🏡土地${r.land}` : "") +
+            ((r.stocks || 0) ? ` 📈株${r.stocks}（時価${fmtNum(r.stocks * stockPriceNow())}G）` : "") +
+            (r.insured ? " 🛡️保険" : "") + `（総資産 ${fmtNum(r.asset)}G）`;
           statsLine.textContent = `💰${fmtNum(r.stats.g)}G ❤${r.stats.happy} ⭐${r.stats.skill} 🍀${r.stats.luck}` + colInfo + (titles[r.idx] ? ` ／ ${titles[r.idx]}` : "");
           li.appendChild(statsLine);
         }
@@ -2305,6 +2392,7 @@
       return;
     }
     if(npcActive()){ npcAfterPlayerTurn(); return; }
+    if(!roomActive())walkStockPrice();
     syncLifeRollButtons(life.position>=lifeLast());
     endLifeRoomTurn();
     refreshRoomGate();
@@ -2323,7 +2411,7 @@
       }
       const bCount=(life.buildings||[]).length;
       const tCount=(life.treasures||[]).length;
-      const asset=calcLifeAsset(life.stats,life.buildings,life.treasures,life.land);
+      const asset=calcLifeAsset(life.stats,life.buildings,life.treasures,life.land,life.stocks);
       const extra=`（総資産 ${fmtNum(asset)}G ／ 🏛️建物${bCount}・💎お宝${tCount}`+((life.land||0)?`・🏡土地${life.land}`:"")+"）";
       const t="ゴール！自分らしい人生を楽しもう！"+extra;
       setLifeEvent(space.name,t);
@@ -2342,7 +2430,26 @@
       pushLifeRecentEvent("💴","給料日！",playerName()+"に給料 +"+fmtNum(pay)+"G"+(life.job?"（"+life.job.name+"）":""));
       if(npcActive()){ npcChatSay(null,"💴 給料日！ +"+fmtNum(pay)+"G",{mine:true}); npcShowToast({name:playerName(),img:""},"💴 給料日！ +"+fmtNum(pay)+"G"); }
     }
-    if(space.fx)notes.push.apply(notes,applyLifeFx(space.fx));
+    let badEvent=false;
+    if(space.fx){notes.push.apply(notes,applyLifeFx(space.fx)); if((space.fx.g||0)<=-400)badEvent=true;}
+    if(space.dividend&&!roomActive()){
+      const div=(window.NpcSolo&&window.NpcSolo.stockDividend)?window.NpcSolo.stockDividend(life.stocks||0,stockPriceNow()):0;
+      if(div>0){
+        notes.push.apply(notes,applyLifeFx({g:div}));
+        notes.push("💹 株式の配当金！（"+(life.stocks||0)+"株×株価"+fmtNum(stockPriceNow())+"Gの20%＝+"+fmtNum(div)+"G）");
+      }else{
+        notes.push.apply(notes,applyLifeFx({g:200}));
+        notes.push("💹 株を持っていないので配当は少額（+200G）。マイタウンで株が買えるよ");
+      }
+    }
+    if(typeof space.stockShock==="number"&&space.stockShock!==1&&!roomActive()){
+      const before=stockPriceNow();
+      const after=(window.NpcSolo&&window.NpcSolo.shockStockPrice)?window.NpcSolo.shockStockPrice(before,space.stockShock):before;
+      setStockPrice(after);
+      notes.push((space.stockShock>1?"📈 株価が急騰！":"📉 株価が暴落！")+"（"+fmtNum(before)+"G → "+fmtNum(after)+"G）"+
+        ((life.stocks||0)>0?"／保有"+(life.stocks||0)+"株の時価 "+fmtNum((life.stocks||0)*after)+"G":""));
+      pushLifeRecentEvent(space.stockShock>1?"📈":"📉",space.name,fmtNum(before)+"G → "+fmtNum(after)+"G");
+    }
     if(space.job){
       life.job={name:space.job.name,salary:space.job.salary||0};
       notes.push("💼 職業は「"+life.job.name+"」になった（給料日+"+life.job.salary+"G）");
@@ -2374,13 +2481,15 @@
       // 移動先のマスの効果は連鎖しない（効果は止まったマス1回だけ）
       life.position=Math.max(0,landedPosition(life.position+space.move,last));
       notes.push(space.move>0?space.move+"マス進んだ！":(-space.move)+"マス戻った……");
+      if(space.move<0)badEvent=true;
       if(life.position===last)notes.push("ゴールにたどり着いた！");
     }
     if(space.rest){life.skip=true;notes.push("次のターンは1回休み");}
     if(!roomActive()){
       const le=lifeLuckEvent(life.stats.luck);
-      if(le){ notes.push(le.text); notes.push.apply(notes,applyLifeFx(le.fx)); }
+      if(le){ notes.push(le.text); notes.push.apply(notes,applyLifeFx(le.fx)); if(le.kind==="bad")badEvent=true; }
     }
+    claimLifeInsurance(notes,badEvent);
     let text=space.text;
     if(notes.length)text=text+"（"+notes.join("／")+"）";
     setLifeEvent(space.name,text);
@@ -2426,6 +2535,7 @@
       btn.textContent=ch.label;
       btn.addEventListener("click",()=>{
         const notes=applyLifeFx(ch.fx);
+        claimLifeInsurance(notes,!!(ch.fx&&(ch.fx.g||0)<=-400));
         if(ch.land){
           life.land=(life.land||0)+ch.land;
           notes.push("🏡 土地を手に入れた！（資産+"+fmtNum(ch.land*LIFE_LAND_VALUE)+"G）");
@@ -2477,6 +2587,7 @@
         const threshold=roomActive()?(space.dice.threshold||4):lifeLuckThreshold(space.dice.threshold||4,life.stats.luck);
         const win=n>=threshold;
         const notes=applyLifeFx(win?space.dice.winFx:space.dice.loseFx);
+        claimLifeInsurance(notes,!win);
         updateLife();
         const t=(win?space.dice.winText:space.dice.loseText)+"（"+n+"が出た／"+threshold+"以上で成功"+(threshold!==(space.dice.threshold||4)?"・運の影響":"")+(notes.length?"／"+notes.join("／"):"")+"）";
         setLifeEvent(space.name,t);
@@ -2530,14 +2641,14 @@
     const total=bList.length+tList.length;
     const maxItems=LIFE_BUILDINGS.length+LIFE_TREASURES.length;
     if($("collectionCountBadge"))$("collectionCountBadge").textContent=String(total);
-    if($("lifeAssetText"))$("lifeAssetText").textContent="総資産 "+fmtNum(calcLifeAsset(life.stats,bList,tList,life.land))+" G";
+    if($("lifeAssetText"))$("lifeAssetText").textContent="総資産 "+fmtNum(calcLifeAsset(life.stats,bList,tList,life.land,life.stocks))+" G";
     if($("colBuildingCount"))$("colBuildingCount").textContent=`${bList.length}/${LIFE_BUILDINGS.length}`;
     if($("colTreasureCount"))$("colTreasureCount").textContent=`${tList.length}/${LIFE_TREASURES.length}`;
     if($("colTotalCount"))$("colTotalCount").textContent=`${total}個`;
     if($("colProgressPct"))$("colProgressPct").textContent=`${Math.round((total/maxItems)*100)}%`;
     const sum=$("collectionSummary");
     if(sum){
-      if(total===0){
+      if(total===0&&!life.stocks&&!life.insured&&!life.land&&!life.job){
         sum.textContent="まだお宝や建物はないよ。貯まったお金で建ててみよう！";
       }else{
         const bIcons=bList.map((id)=>LIFE_BUILDING_MAP[id]?LIFE_BUILDING_MAP[id].icon:"").join(" ");
@@ -2547,6 +2658,8 @@
         if(tList.length)pieces.push(`💎 お宝 ${tList.length}/${LIFE_TREASURES.length}（${tIcons}）`);
         if(life.land)pieces.push(`🏡 土地 ${life.land}区画（資産 ${fmtNum(life.land*LIFE_LAND_VALUE)}G）`);
         if(life.job)pieces.push(`💼 ${life.job.name}（給料日+${life.job.salary}G）`);
+        if(life.stocks)pieces.push(`📈 株 ${life.stocks}株（時価 ${fmtNum(life.stocks*stockPriceNow())}G／株価 ${fmtNum(stockPriceNow())}G）`);
+        if(life.insured)pieces.push("🛡️ 保険加入中");
         sum.textContent=pieces.join(" ・ ");
       }
     }
@@ -2599,13 +2712,62 @@
       if (fx.parentNode) fx.parentNode.removeChild(fx);
     }, 2400);
   }
+  function updateStockUI(){
+    const price=stockPriceNow();
+    const arrow=price>lifeStockPrevPrice?" ↑":(price<lifeStockPrevPrice?" ↓":"");
+    if($("sideStockPrice"))$("sideStockPrice").textContent=fmtNum(price)+" G"+arrow;
+    if($("sideStockHold"))$("sideStockHold").textContent=(life.stocks||0)+"株・"+(life.insured?"🛡️加入中":"未加入");
+    if($("townStockPrice"))$("townStockPrice").textContent="株価 "+fmtNum(price)+" G"+arrow+"／保有 "+(life.stocks||0)+"株（時価 "+fmtNum((life.stocks||0)*price)+"G）";
+    const note=$("townFinanceNote");
+    if(note)note.textContent=roomActive()
+      ? "株と保険は1人プレイ／NPC対戦で使えるよ。"
+      : "株価は手番ごとに動くよ。配当マスでは保有株×株価の20%。保険は悪いイベントで500G下りて終了（保険料300G）。"+
+        (life.insured?" 現在🛡️加入中。":"");
+    const canShop=canShopLifeNow()&&!roomActive();
+    const setBtn=(id,disabled)=>{const b=$(id); if(b)b.disabled=!!disabled;};
+    setBtn("stockBuy1Btn",!canShop||life.stats.g<price);
+    setBtn("stockBuy5Btn",!canShop||life.stats.g<price*5);
+    setBtn("stockSell1Btn",!canShop||(life.stocks||0)<1);
+    setBtn("stockSellAllBtn",!canShop||(life.stocks||0)<1);
+    setBtn("insuranceJoinBtn",!canShop||life.insured||life.stats.g<300);
+    const joinBtn=$("insuranceJoinBtn");
+    if(joinBtn)joinBtn.textContent=life.insured?"🛡️ 保険加入中":"🛡️ 保険に入る（300G）";
+  }
+  function tradeStock(delta){
+    if(!canShopLifeNow()||roomActive())return;
+    const price=stockPriceNow();
+    if(delta>0){
+      const cost=price*delta;
+      if(life.stats.g<cost)return;
+      life.stats=clampLifeStats(Object.assign({},life.stats,{g:life.stats.g-cost}));
+      life.stocks=(life.stocks||0)+delta;
+      pushLifeRecentEvent("📈","株を買った",delta+"株×"+fmtNum(price)+"G＝"+fmtNum(cost)+"G（保有"+life.stocks+"株）");
+    }else{
+      const sell=Math.min(life.stocks||0,-delta);
+      if(sell<=0)return;
+      const proceeds=price*sell;
+      life.stocks=(life.stocks||0)-sell;
+      life.stats=clampLifeStats(Object.assign({},life.stats,{g:life.stats.g+proceeds}));
+      pushLifeRecentEvent("📈","株を売った",sell+"株×"+fmtNum(price)+"G＝+"+fmtNum(proceeds)+"G（保有"+life.stocks+"株）");
+    }
+    updateLife(); renderTownModal();
+  }
+  function joinLifeInsurance(){
+    if(!canShopLifeNow()||roomActive()||life.insured)return;
+    const ok=(window.NpcSolo&&window.NpcSolo.joinInsurance)?window.NpcSolo.joinInsurance(life):false;
+    if(!ok)return;
+    pushLifeRecentEvent("🛡️","保険に加入","保険料300G。悪いイベントで500G下りるよ");
+    if($("lifeGuideText"))$("lifeGuideText").textContent="🛡️ 保険に加入した！悪いイベントで500G下りるよ";
+    updateLife(); renderTownModal();
+  }
   function renderTownModal(){
     const gEl=$("townModalG");
     const aEl=$("townModalAsset");
     const bList=Array.isArray(life.buildings)?life.buildings:[];
     const tList=Array.isArray(life.treasures)?life.treasures:[];
+    updateStockUI();
     if(gEl)gEl.textContent=fmtNum(life.stats.g)+" G";
-    if(aEl)aEl.textContent=fmtNum(calcLifeAsset(life.stats,bList,tList,life.land))+" G";
+    if(aEl)aEl.textContent=fmtNum(calcLifeAsset(life.stats,bList,tList,life.land,life.stocks))+" G";
     const canShop=canShopLifeNow();
     const buildPanel=$("townBuildPanel");
     if(buildPanel){
@@ -2666,6 +2828,11 @@
       tm.hidden=false;
     };
     const closeFn=()=>{tm.hidden=true;};
+    if($("stockBuy1Btn"))$("stockBuy1Btn").addEventListener("click",()=>tradeStock(1));
+    if($("stockBuy5Btn"))$("stockBuy5Btn").addEventListener("click",()=>tradeStock(5));
+    if($("stockSell1Btn"))$("stockSell1Btn").addEventListener("click",()=>tradeStock(-1));
+    if($("stockSellAllBtn"))$("stockSellAllBtn").addEventListener("click",()=>tradeStock(-(life.stocks||0)));
+    if($("insuranceJoinBtn"))$("insuranceJoinBtn").addEventListener("click",joinLifeInsurance);
     if($("openTownBtn"))$("openTownBtn").addEventListener("click",openFn);
     if($("openTownSideBtn"))$("openTownSideBtn").addEventListener("click",openFn);
     if($("closeTownModal"))$("closeTownModal").addEventListener("click",closeFn);
@@ -2889,6 +3056,7 @@
       else syncLifeRollButtons(life.busy||life.position>=last);
     }
     updateLifeStatsPanel();
+    updateStockUI();
     updateCollectionUI();
     updateLifeSizePanel();
     updateSoloRulePanel();
@@ -2897,7 +3065,7 @@
     updateTurnSpotlight(roomView());
     if(npcGame.active&&!roomActive()){npcRenderStatus();npcUpdateBanner();}
     scrollLifeCurrentIntoView();
-    if(window.DokudamiSave)window.DokudamiSave.onUpdate("life",{position:life.position,rolls:life.rolls,skip:life.skip,stats:life.stats,treasures:life.treasures,buildings:life.buildings,land:life.land||0,job:life.job||null});
+    if(window.DokudamiSave)window.DokudamiSave.onUpdate("life",{position:life.position,rolls:life.rolls,skip:life.skip,stats:life.stats,treasures:life.treasures,buildings:life.buildings,land:life.land||0,job:life.job||null,stocks:life.stocks||0,insured:!!life.insured,stockPrice:stockPriceNow()});
   }
   function rollLifeWith(diceEl, after) {
     if(roomLinkPending()){if($("lifeTurnStatus"))$("lifeTurnStatus").textContent="部屋に接続中… 少し待ってから振ってね";return;}
@@ -2987,7 +3155,7 @@
     if(life.busy)return;
     lastLifeRollSummary="";
     if(randomBoardEnabled())newRandomBoard(lifeBoardSize());
-    life.position=0;life.rolls=0;life.skip=false;life.treasures=[];life.buildings=[];life.land=0;life.job=null;lifeRecentEvents.length=0;life.stats={g:LIFE_STATS0.g,happy:LIFE_STATS0.happy,skill:LIFE_STATS0.skill,luck:LIFE_STATS0.luck};updateLife();
+    life.position=0;life.rolls=0;life.skip=false;life.treasures=[];life.buildings=[];life.land=0;life.job=null;life.stocks=0;life.insured=false;setStockPrice(500);lifeRecentEvents.length=0;life.stats={g:LIFE_STATS0.g,happy:LIFE_STATS0.happy,skill:LIFE_STATS0.skill,luck:LIFE_STATS0.luck};updateLife();
     const d=$("lifeDice");if(d)d.style.transform=diceTransforms[0];
     if($("lifeEventTitle"))$("lifeEventTitle").textContent="新しい人生のスタート！";
     if($("lifeEventText"))$("lifeEventText").textContent="サイコロを振って、いろんなイベントに出会おう。";
@@ -3030,7 +3198,7 @@
       const size=Number(btn.getAttribute("data-size"))===60?60:40;
       try{localStorage.setItem("dokudamiLifeSize",String(size));}catch(e){}
       if(randomBoardEnabled())newRandomBoard(size);
-      life.position=0;life.rolls=0;life.skip=false;life.treasures=[];life.buildings=[];life.land=0;life.job=null;life.stats={g:LIFE_STATS0.g,happy:LIFE_STATS0.happy,skill:LIFE_STATS0.skill,luck:LIFE_STATS0.luck};
+      life.position=0;life.rolls=0;life.skip=false;life.treasures=[];life.buildings=[];life.land=0;life.job=null;life.stocks=0;life.insured=false;setStockPrice(500);life.stats={g:LIFE_STATS0.g,happy:LIFE_STATS0.happy,skill:LIFE_STATS0.skill,luck:LIFE_STATS0.luck};
       if(npcGame.active)npcResetAll();
       updateLife();
       setLifeEvent("新しい人生のスタート！","サイコロを振って、いろんなイベントに出会おう。");
@@ -3217,7 +3385,7 @@
     try{lifeFresh=localStorage.getItem("dokudamiLifeFresh")==="1";localStorage.removeItem("dokudamiLifeFresh");}catch(e){}
     if(lifeFresh&&!hasRoomLink){
       soloFreshPending=true;
-      life.position=0;life.rolls=0;life.skip=false;life.treasures=[];life.buildings=[];life.land=0;life.job=null;
+      life.position=0;life.rolls=0;life.skip=false;life.treasures=[];life.buildings=[];life.land=0;life.job=null;life.stocks=0;life.insured=false;setStockPrice(500);
       life.stats={g:LIFE_STATS0.g,happy:LIFE_STATS0.happy,skill:LIFE_STATS0.skill,luck:LIFE_STATS0.luck};
       // NPCありの場合は npcInitLife 側で盤面を作り直す。ソロのみはここで作る
       let hasNpcIds=false;
@@ -3248,6 +3416,9 @@
             if(Array.isArray(st.treasures))life.treasures=st.treasures.slice();
             if(Array.isArray(st.buildings))life.buildings=st.buildings.slice();
             life.land=st.land|0;
+            life.stocks=Math.max(0,st.stocks|0);
+            life.insured=!!st.insured;
+            if(typeof st.stockPrice==="number"&&!npcGame.active)setStockPrice(st.stockPrice);
             life.job=st.job&&st.job.name?{name:st.job.name,salary:st.job.salary|0}:null;
             if(st.stats)life.stats=clampLifeStats(Object.assign({},LIFE_STATS0,st.stats));
             updateLife();

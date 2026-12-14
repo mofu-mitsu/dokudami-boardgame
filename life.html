@@ -138,6 +138,8 @@
           <div class="side-stat-row"><span><i aria-hidden="true">🩷</i> 幸福度</span><strong id="sideStatHappy">50</strong></div>
           <div class="side-stat-row"><span><i aria-hidden="true">🍀</i> 運</span><strong id="sideStatLuck">10</strong></div>
           <div class="side-stat-row"><span><i aria-hidden="true">⭐</i> スキル</span><strong id="sideStatSkill">10</strong></div>
+          <div class="side-stat-row"><span><i aria-hidden="true">📈</i> 株価</span><strong id="sideStockPrice">500 G</strong></div>
+          <div class="side-stat-row"><span><i aria-hidden="true">💹</i> 保有株・保険</span><strong id="sideStockHold">0株・未加入</strong></div>
         </div>
         <span class="mini-progress"><i id="lifeProgressBar"></i></span>
         <div class="current-space-chip" id="lifeCurrentSpaceChip">
@@ -301,6 +303,20 @@
         <span>使える所持金：<strong id="townModalG">1,000 G</strong></span>
         <span>総資産：<strong id="townModalAsset">1,000 G</strong></span>
       </div>
+      <section class="town-finance" id="townFinancePanel" aria-label="株と保険">
+        <div class="town-finance-head">
+          <strong>📈 株と保険</strong>
+          <span id="townStockPrice">株価 500 G</span>
+        </div>
+        <p class="town-finance-note" id="townFinanceNote">株価は手番ごとに動くよ。配当マスでは保有株×株価の20%がもらえる。</p>
+        <div class="town-finance-actions">
+          <button class="action-button town-finance-btn" type="button" id="stockBuy1Btn">1株買う</button>
+          <button class="action-button town-finance-btn" type="button" id="stockBuy5Btn">5株買う</button>
+          <button class="ghost-button town-finance-btn" type="button" id="stockSell1Btn">1株売る</button>
+          <button class="ghost-button town-finance-btn" type="button" id="stockSellAllBtn">全部売る</button>
+          <button class="action-button town-finance-btn" type="button" id="insuranceJoinBtn">🛡️ 保険に入る（300G）</button>
+        </div>
+      </section>
       <div class="play-tab-bar" role="tablist" aria-label="建築またはお宝">
         <button class="play-tab-btn town-tab-btn selected" type="button" data-town-tab="build" aria-selected="true">
           <i class="fa-solid fa-house-chimney" aria-hidden="true"></i> 建物を建てる

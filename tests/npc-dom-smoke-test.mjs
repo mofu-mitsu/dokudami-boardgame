@@ -170,6 +170,10 @@ const appSrc = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
   assert.equal(w.el("lifeQuickRollBtn").disabled, false, "NPCの番の後はプレイヤーが振れる");
   const saved = JSON.parse(w.store.get("dokudamiNpcState") || "null");
   assert.ok(saved && saved.npcs[0].rolls >= 1, "NPC状態が保存される");
+  assert.equal(typeof saved.stockPrice, "number", "株価が保存される");
+  assert.ok(saved.stockPrice >= 100 && saved.stockPrice <= 2000, "株価は上下限内: " + saved.stockPrice);
+  assert.equal(typeof saved.npcs[0].stocks, "number", "NPC保有株が保存される");
+  assert.equal(typeof saved.npcs[0].insured, "boolean", "NPC保険状態が保存される");
   console.log("ok - life NPC init + one round (speech:", w.el("npcSpeech").textContent, ")");
 }
 

@@ -289,4 +289,90 @@ ok("finish rule lastOne / all", () => {
   assert.equal(rows[0].land, 1);
 });
 
+ok("stock price walk / dividend / shock", () => {
+  assert.equal(Npc.clampStockPrice(50), 100);
+  assert.equal(Npc.clampStockPrice(9999), 2000);
+  assert.equal(Npc.clampStockPrice(undefined), 500);
+  const up = Npc.nextStockPrice(500, () => 1);
+  const down = Npc.nextStockPrice(500, () => 0);
+  assert.ok(up > 500 && up <= 2000, "up " + up);
+  assert.ok(down < 500 && down >= 100, "down " + down);
+  assert.equal(Npc.shockStockPrice(500, 1.6), 800);
+  assert.equal(Npc.shockStockPrice(500, 0.55), 280);
+  assert.equal(Npc.stockDividend(3, 500), 300);
+  assert.equal(Npc.stockDividend(0, 500), 0);
+  // 配当マス: 保有あり/なし
+  const holder = baseNpc(); holder.stocks = 4;
+  const r1 = Npc.resolveNpcSpace(holder, { name: "株式の配当金", dividend: true }, { last: 39, stockPrice: 500, rng: () => 0.99 });
+  assert.equal(r1.dividend, 400);
+  assert.equal(holder.stats.g, 1400);
+  const none = baseNpc();
+  const r2 = Npc.resolveNpcSpace(none, { name: "株式の配当金", dividend: true }, { last: 39, stockPrice: 500, rng: () => 0.99 });
+  assert.equal(none.stats.g, 1200);
+  assert.ok(r2.notes.join("").includes("株を持っていない"));
+  // 暴落マスは stockShock を返す
+  const crash = baseNpc(); crash.stocks = 2;
+  const r3 = Npc.resolveNpcSpace(crash, { name: "株が暴落！", stockShock: 0.55, bad: true }, { last: 39, stockPrice: 1000, rng: () => 0.99 });
+  assert.equal(r3.stockShock, 0.55);
+  assert.ok(r3.notes.join("").includes("暴落"));
+});
+
+ok("insurance join / payout on bad events", () => {
+  const npc = baseNpc(); npc.stats.g = 1000;
+  assert.equal(Npc.joinInsurance(npc), true);
+  assert.equal(npc.stats.g, 700);
+  assert.equal(npc.insured, true);
+  assert.equal(Npc.joinInsurance(npc), false, "二重加入不可");
+  // 大きな出費マスで保険金
+  const r = Npc.resolveNpcSpace(npc, { name: "税金の支払い", fx: { g: -700 }, bad: true }, { last: 39, rng: () => 0.99 });
+  assert.equal(r.insurancePayout, 500);
+  assert.equal(npc.insured, false, "下りたら切れる");
+  assert.equal(npc.stats.g, 700 - 700 + 500);
+  // 戻されるマスでも下りる
+  const npc2 = baseNpc(); npc2.position = 10; npc2.insured = true;
+  const r2 = Npc.resolveNpcSpace(npc2, { name: "ドクダミ増殖", move: -3, bad: true }, { last: 39, rng: () => 0.99 });
+  assert.equal(r2.insurancePayout, 500);
+  assert.equal(npc2.position, 7);
+  // 良いマスでは下りない
+  const npc3 = baseNpc(); npc3.insured = true;
+  const r3 = Npc.resolveNpcSpace(npc3, { name: "お宝発見！", fx: { g: 1000 } }, { last: 39, rng: () => 0.99 });
+  assert.equal(r3.insurancePayout, 0);
+  assert.equal(npc3.insured, true);
+  // 運試し失敗でも下りる
+  const npc4 = baseNpc(); npc4.insured = true; npc4.stats.luck = 10;
+  const r4 = Npc.resolveNpcSpace(npc4, { name: "一攫千金", dice: { threshold: 4, winFx: { g: 2000 }, loseFx: { g: -500 }, winText: "成功", loseText: "失敗" } }, { last: 39, rng: () => 0 });
+  assert.equal(r4.speechKind, "gambleLose");
+  assert.equal(r4.insurancePayout, 500);
+});
+
+ok("npc finance action by personality", () => {
+  // 論理派は保険に入る
+  const calm = baseNpc({ emotion: 20, logic: 95, aggressiveness: 20 });
+  calm.stats.g = 2000;
+  const a1 = Npc.npcFinanceAction(calm, 500, () => 0);
+  assert.equal(a1.type, "joinInsurance");
+  assert.equal(calm.insured, true);
+  // 攻撃派は株を買う（安値）
+  const bold = baseNpc({ emotion: 50, logic: 30, aggressiveness: 95 });
+  bold.stats.g = 3000; bold.insured = true;
+  const a2 = Npc.npcFinanceAction(bold, 300, () => 0);
+  assert.equal(a2.type, "buyStock");
+  assert.ok(bold.stocks >= 3, "stocks " + bold.stocks);
+  // 高値では利確
+  const holder = baseNpc({ emotion: 20, logic: 90, aggressiveness: 30 });
+  holder.stocks = 4; holder.insured = true; holder.stats.g = 100;
+  const a3 = Npc.npcFinanceAction(holder, 1500, () => 0);
+  assert.equal(a3.type, "sellStock");
+  assert.equal(holder.stocks, 0);
+  assert.equal(holder.stats.g, 100 + 4 * 1500);
+  // 資産に時価が入る
+  assert.equal(Npc.assetValue({ g: 100 }, [], [], 0, {}, {}, 3, 500), 1600);
+  // 順位行に株・保険が残る
+  const rows = Npc.rankingRows([
+    { idx: 0, name: "株持ち", position: 39, goaled: true, goalTurn: 10, stats: { g: 0 }, asset: 3000, stocks: 3, insured: true }
+  ]);
+  assert.equal(rows[0].stocks, 3);
+  assert.equal(rows[0].insured, true);
+});
+
 console.log("\n" + passed + " tests passed");

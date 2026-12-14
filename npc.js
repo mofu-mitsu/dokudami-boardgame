@@ -160,12 +160,112 @@
     }
     return null;
   }
-  function assetValue(stats, buildings, treasures, land, buildingMap, treasureMap) {
+  function assetValue(stats, buildings, treasures, land, buildingMap, treasureMap, stocks, stockPrice) {
     var total = stats && typeof stats.g === "number" ? stats.g : 0;
     (buildings || []).forEach(function (id) { if (buildingMap && buildingMap[id]) total += buildingMap[id].value; });
     (treasures || []).forEach(function (id) { if (treasureMap && treasureMap[id]) total += treasureMap[id].value; });
     total += (land || 0) * LAND_VALUE;
+    total += (stocks || 0) * (typeof stockPrice === "number" ? stockPrice : STOCK_INIT_PRICE);
     return total;
+  }
+
+  // ---- 株・保険（本家人生ゲーム風） ----
+  var STOCK_INIT_PRICE = 500;
+  var STOCK_MIN_PRICE = 100;
+  var STOCK_MAX_PRICE = 2000;
+  var INSURANCE_PREMIUM = 300; // 保険料
+  var INSURANCE_PAYOUT = 500;  // 保険金
+  function clampStockPrice(price) {
+    var v = typeof price === "number" && isFinite(price) ? price : STOCK_INIT_PRICE;
+    v = Math.round(v / 10) * 10;
+    return Math.max(STOCK_MIN_PRICE, Math.min(STOCK_MAX_PRICE, v));
+  }
+  // 株価ランダムウォーク（±30%目安、10G刻み、上下限あり）
+  function nextStockPrice(price, rng) {
+    var rand = typeof rng === "function" ? rng : Math.random;
+    var cur = clampStockPrice(price);
+    var change = (rand() * 2 - 1) * 0.3;
+    // 安いときは上がりやすく、高いときは下がりやすい（平均回帰）
+    change += (STOCK_INIT_PRICE - cur) / STOCK_INIT_PRICE * 0.08;
+    return clampStockPrice(cur * (1 + change));
+  }
+  // 急騰/暴落マス用（factor倍、上下限あり）
+  function shockStockPrice(price, factor) {
+    return clampStockPrice(clampStockPrice(price) * (factor || 1));
+  }
+  function stockDividend(shares, price) {
+    if (!shares || shares <= 0) return 0;
+    return Math.floor(shares * clampStockPrice(price) * 0.2);
+  }
+  // 保険加入（entity: {stats, insured}）。加入できたら true
+  function joinInsurance(entity) {
+    if (!entity || entity.insured || !entity.stats || entity.stats.g < INSURANCE_PREMIUM) return false;
+    entity.stats.g -= INSURANCE_PREMIUM;
+    entity.insured = true;
+    return true;
+  }
+  // 悪いイベントで保険金が下りる（下りたら保険は切れる）。下りた額を返す
+  function claimInsurance(entity) {
+    if (!entity || !entity.insured || !entity.stats) return 0;
+    entity.insured = false;
+    entity.stats.g += INSURANCE_PAYOUT;
+    return INSURANCE_PAYOUT;
+  }
+  // NPCの株・保険判断（性格で決める。毎ターン必ずではない）
+  // 戻り値: {type:"buyStock"|"sellStock"|"joinInsurance", shares, amount, note, speechKind} or null
+  function npcFinanceAction(npc, stockPrice, rng) {
+    var rand = typeof rng === "function" ? rng : Math.random;
+    if (!npc || !npc.stats) return null;
+    var p = npc.params || {};
+    var logic = p.logic || 0, agg = p.aggressiveness || 0, emotion = p.emotion || 0;
+    var price = clampStockPrice(stockPrice);
+    var g = npc.stats.g;
+    var shares = npc.stocks || 0;
+    // 保険：論理派ほど入りたがる（手元に余裕があるとき）
+    if (!npc.insured && g >= INSURANCE_PREMIUM + 300) {
+      var joinChance = Math.max(0, (logic - 40) / 200) + (agg < 40 ? 0.08 : 0);
+      if (rand() < joinChance) {
+        if (joinInsurance(npc)) {
+          return { type: "joinInsurance", shares: 0, amount: INSURANCE_PREMIUM,
+            note: "🛡️ 保険に加入した（保険料-" + INSURANCE_PREMIUM + "G）", speechKind: "spend" };
+        }
+      }
+    }
+    // 売却：高値圏では利確しやすい（論理派ほど）
+    if (shares > 0 && price >= 800) {
+      var sellChance = 0.25 + (price - 800) / 2400 + logic / 400;
+      if (rand() < sellChance) {
+        var sellShares = price >= 1200 ? shares : Math.max(1, Math.ceil(shares / 2));
+        var proceeds = sellShares * price;
+        npc.stocks = shares - sellShares;
+        npc.stats.g += proceeds;
+        return { type: "sellStock", shares: sellShares, amount: proceeds,
+          note: "📈 株を" + sellShares + "株売った（+" + proceeds.toLocaleString("ja-JP") + "G／株価" + price.toLocaleString("ja-JP") + "G）",
+          speechKind: "moneyUp" };
+      }
+      return null;
+    }
+    // 購入：安いとき・攻撃性が高いとき・余裕資金があるとき
+    var reserve = logic > 70 ? 500 : 200;
+    var budget = g - reserve;
+    if (budget >= price) {
+      var buyChance = 0.12 + agg / 300 + (price <= 350 ? 0.25 : 0) + (emotion > 70 ? 0.05 : 0);
+      if (rand() < buyChance) {
+        var maxShares = Math.floor(budget / price);
+        var want = agg >= 75 ? 3 : (agg >= 50 ? 2 : 1);
+        if (price <= 300) want += 1;
+        var buyShares = Math.min(maxShares, want);
+        if (buyShares > 0) {
+          var cost = buyShares * price;
+          npc.stocks = shares + buyShares;
+          npc.stats.g -= cost;
+          return { type: "buyStock", shares: buyShares, amount: cost,
+            note: "📈 株を" + buyShares + "株買った（-" + cost.toLocaleString("ja-JP") + "G／株価" + price.toLocaleString("ja-JP") + "G）",
+            speechKind: "spend" };
+        }
+      }
+    }
+    return null;
   }
 
   // ---- NPCのマス解決（app.js の resolveLifeSpace と同じ効果順序） ----
@@ -176,7 +276,8 @@
     var last = o.last;
     var rand = typeof o.rng === "function" ? o.rng : Math.random;
     var notes = [];
-    var result = { notes: notes, again: false, goaled: false, choiceLabel: "", diceRoll: null, bought: null, speechKind: "idle", salary: 0, luckEvent: null };
+    var result = { notes: notes, again: false, goaled: false, choiceLabel: "", diceRoll: null, bought: null, speechKind: "idle", salary: 0, luckEvent: null, insurancePayout: 0, stockShock: 0, dividend: 0 };
+    var badEvent = false; // 保険が下りる悪いイベントか
     if (!space) return result;
     if (npc.position >= last) { result.goaled = true; result.speechKind = "goal"; return result; }
 
@@ -185,7 +286,10 @@
       notes.push.apply(notes, applyFxTo(npc.stats, { g: result.salary }));
       notes.push("💴 給料日！（" + (npc.job && npc.job.name ? npc.job.name + "の給料 " : "") + "+" + result.salary.toLocaleString("ja-JP") + "G）");
     }
-    if (space.fx) notes.push.apply(notes, applyFxTo(npc.stats, space.fx));
+    if (space.fx) {
+      notes.push.apply(notes, applyFxTo(npc.stats, space.fx));
+      if ((space.fx.g || 0) <= -400) badEvent = true;
+    }
     if (space.job) {
       npc.job = { name: space.job.name, salary: space.job.salary || 0 };
       notes.push("💼 職業は「" + npc.job.name + "」になった（給料日+" + npc.job.salary + "G）");
@@ -205,6 +309,29 @@
       } else {
         notes.push.apply(notes, applyFxTo(npc.stats, { happy: 3 }));
         notes.push("🏠 建物や土地があると家賃収入が入るよ");
+      }
+    }
+    if (space.dividend) {
+      var div = stockDividend(npc.stocks || 0, o.stockPrice);
+      if (div > 0) {
+        result.dividend = div;
+        notes.push.apply(notes, applyFxTo(npc.stats, { g: div }));
+        notes.push("💹 株式の配当金！（" + (npc.stocks || 0) + "株×株価" + clampStockPrice(o.stockPrice).toLocaleString("ja-JP") + "Gの20%＝+" + div.toLocaleString("ja-JP") + "G）");
+      } else {
+        notes.push.apply(notes, applyFxTo(npc.stats, { g: 200 }));
+        notes.push("💹 株を持っていないので配当は少額（+200G）。マイタウンで株が買えるよ");
+      }
+      if (result.speechKind === "idle") result.speechKind = "moneyUp";
+    }
+    if (typeof space.stockShock === "number" && space.stockShock !== 1) {
+      result.stockShock = space.stockShock;
+      var beforePrice = clampStockPrice(o.stockPrice);
+      var afterPrice = shockStockPrice(beforePrice, space.stockShock);
+      notes.push((space.stockShock > 1 ? "📈 株価が急騰！" : "📉 株価が暴落！") +
+        "（" + beforePrice.toLocaleString("ja-JP") + "G → " + afterPrice.toLocaleString("ja-JP") + "G）");
+      if (result.speechKind === "idle") {
+        result.speechKind = (npc.stocks || 0) > 0
+          ? (space.stockShock > 1 ? "moneyUp" : "spend") : "idle";
       }
     }
     if (space.treasure && o.treasureMap && o.treasureMap[space.treasure]) {
@@ -229,6 +356,7 @@
       npc.position = landedPosition(npc.position + space.move, last, o.goalRule);
       notes.push(space.move > 0 ? space.move + "マス進んだ！" : (-space.move) + "マス戻った……");
       result.speechKind = space.move > 0 ? "moveForward" : "moveBack";
+      if (space.move < 0) badEvent = true;
     }
     if (space.rest) { npc.skip = true; notes.push("次のターンは1回休み"); result.speechKind = "rest"; }
     if (space.choice && space.choice.length) {
@@ -237,6 +365,7 @@
       result.choiceLabel = ch.label || "";
       if (ch.result) notes.push(ch.result);
       notes.push.apply(notes, applyFxTo(npc.stats, ch.fx));
+      if (ch.fx && (ch.fx.g || 0) <= -400) badEvent = true;
       if (ch.land) {
         npc.land = (npc.land || 0) + ch.land;
         notes.push("🏡 土地を手に入れた！（資産+" + (ch.land * LAND_VALUE).toLocaleString("ja-JP") + "G）");
@@ -256,6 +385,7 @@
         (threshold !== (space.dice.threshold || 4) ? "・運の影響" : "") + "）");
       notes.push.apply(notes, applyFxTo(npc.stats, win ? space.dice.winFx : space.dice.loseFx));
       result.speechKind = win ? "gambleWin" : "gambleLose";
+      if (!win) badEvent = true;
     }
     if (space.again) { result.again = true; result.speechKind = "again"; }
 
@@ -288,7 +418,16 @@
       result.luckEvent = le;
       notes.push(le.text);
       notes.push.apply(notes, applyFxTo(npc.stats, le.fx));
+      if (le.kind === "bad") badEvent = true;
       if (result.speechKind === "idle") result.speechKind = le.kind === "good" ? "luckUp" : "spend";
+    }
+    // 保険：悪いイベントで保険金が下りる（下りたら切れる）
+    if (badEvent) {
+      var payout = claimInsurance(npc);
+      if (payout > 0) {
+        result.insurancePayout = payout;
+        notes.push("🛡️ 保険金が下りた！（+" + payout.toLocaleString("ja-JP") + "G／保険はここで終了）");
+      }
     }
     if (result.salary > 0 && (result.speechKind === "idle" || result.speechKind === "choice")) {
       result.speechKind = "moneyUp";
@@ -325,7 +464,9 @@
         goalTurn: typeof p.goalTurn === "number" ? p.goalTurn : null,
         buildings: p.buildings || [],
         treasures: p.treasures || [],
-        land: p.land || 0
+        land: p.land || 0,
+        stocks: p.stocks || 0,
+        insured: !!p.insured
       };
     });
     // 本家人生ゲーム式に「最終資産」が主役。ただし幸福度・スキル・運も人生の成果として加点し、
@@ -490,7 +631,19 @@
     luckThreshold: luckThreshold,
     luckEvent: luckEvent,
     assetValue: assetValue,
-    shouldFinish: shouldFinish
+    shouldFinish: shouldFinish,
+    STOCK_INIT_PRICE: STOCK_INIT_PRICE,
+    STOCK_MIN_PRICE: STOCK_MIN_PRICE,
+    STOCK_MAX_PRICE: STOCK_MAX_PRICE,
+    INSURANCE_PREMIUM: INSURANCE_PREMIUM,
+    INSURANCE_PAYOUT: INSURANCE_PAYOUT,
+    clampStockPrice: clampStockPrice,
+    nextStockPrice: nextStockPrice,
+    shockStockPrice: shockStockPrice,
+    stockDividend: stockDividend,
+    joinInsurance: joinInsurance,
+    claimInsurance: claimInsurance,
+    npcFinanceAction: npcFinanceAction
   };
 
   // ---- 選択UI（index.html） ----

@@ -763,3 +763,8 @@ html,body,button,a,input,textarea,select,label,.board-cell{touch-action:manipula
 .podium-2 .podium-bar{height:46px;background:linear-gradient(180deg,#f0f0f0,#cfcfcf);padding-top:6px}
 .podium-3 .podium-bar{height:34px;background:linear-gradient(180deg,#f3d2b3,#dda06a);padding-top:4px}
 .result-score-note{font-size:.72rem;color:var(--muted);text-align:center;margin:8px 0 0}
+.town-finance{border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin:10px 0;background:#fffdf5}
+.town-finance-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.town-finance-note{font-size:.78rem;color:var(--muted);margin:6px 0 8px;line-height:1.5}
+.town-finance-actions{display:flex;flex-wrap:wrap;gap:8px}
+.town-finance-btn{flex:1 1 auto;min-width:96px}
