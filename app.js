@@ -85,12 +85,12 @@
   }
   function soloGoalRule(modeOpt) {
     const m = modeOpt || currentPlayMode();
-    // 人生版のデフォルトは「行き過ぎてもOK」。明示的に exact を選んだ時だけぴったり
+    // life版・job版ともデフォルトは「行き過ぎてもOK」。
+    // 明示的に exact を選んで保存した時だけぴったり止まる
     try {
       const v = localStorage.getItem("dokudamiGoalRule:" + m);
-      if (m === "life") return v === "exact" ? "exact" : "easy";
-      return v === "easy" ? "easy" : "exact";
-    } catch (e) { return m === "life" ? "easy" : "exact"; }
+      return v === "exact" ? "exact" : "easy";
+    } catch (e) { return "easy"; }
   }
   function setSoloGoalRule(rule, modeOpt) {
     const m = modeOpt || currentPlayMode();
@@ -140,9 +140,93 @@
     try { localStorage.setItem("dokudamiJobRandomBoard", on ? "on" : "off"); } catch (e) {}
     return !!on;
   }
+  // ==== URL固定（部屋コード／ソロ盤面seed）====
+  // リロードやURL共有で盤面が変わって見えないよう、盤面を決める情報はURLに載せる。
+  // 部屋: ?room=CODE（招待keyは参加後にURLから消す）。ソロのランダム盤面: ?seed=xxxx。
+  function urlParams() {
+    try { return new URLSearchParams(location.search); } catch (e) { return new URLSearchParams(); }
+  }
+  // updates: {name: value|null}。null で削除。他のパラメータ（mode=dokudami 等）は保持する
+  function setUrlParams(updates) {
+    try {
+      const p = urlParams();
+      let changed = false;
+      Object.keys(updates).forEach((k) => {
+        const v = updates[k];
+        if (v === null || v === undefined || v === "") {
+          if (p.has(k)) { p.delete(k); changed = true; }
+        } else if (p.get(k) !== String(v)) {
+          p.set(k, String(v)); changed = true;
+        }
+      });
+      if (!changed) return;
+      const qs = p.toString();
+      history.replaceState(null, "", location.pathname + (qs ? "?" + qs : "") + location.hash);
+    } catch (e) {}
+  }
+  function urlRoomCode() {
+    const c = urlParams().get("room");
+    return c ? c.trim().toUpperCase() : "";
+  }
+  function sessionRoomCode(mode) {
+    try {
+      const s = window.DokudamiRoom && window.DokudamiRoom.getSession &&
+        window.DokudamiRoom.getSession(mode || currentPlayMode());
+      if (s && s.room_code) return String(s.room_code).toUpperCase();
+    } catch (e) {}
+    return "";
+  }
+  // 部屋参加中はURLに ?room=CODE を残し、招待keyとソロ用seedは消す。
+  // 参加前（招待モーダル表示中など）はkeyが要るので触らない。
+  // 退出でセッションが消えたら、自分が付けた room パラメータも外す。
+  let lastSyncedRoomCode = "";
+  function syncRoomUrl() {
+    if (!$("jobBoard") && !$("lifeBoard")) return;
+    const code = sessionRoomCode();
+    if (code) {
+      lastSyncedRoomCode = code;
+      setUrlParams({ room: code, key: null, seed: null });
+    } else if (lastSyncedRoomCode && urlRoomCode() === lastSyncedRoomCode) {
+      lastSyncedRoomCode = "";
+      setUrlParams({ room: null, key: null });
+    } else if (urlRoomCode() && !urlParams().get("key")) {
+      // セッションも招待keyも無い room パラメータは参加できない残留物なので外す
+      // （退出後のリロードや、roomだけのURLを共有された場合に盤面が部屋用に固定されるのを防ぐ）
+      setUrlParams({ room: null });
+    }
+  }
+  // ソロ盤面seed（URLの ?seed=xxxx）。不正な値は無視する
+  function urlBoardSeed() {
+    const s = urlParams().get("seed") || "";
+    return /^[a-z0-9]{4,16}$/i.test(s) ? s.toLowerCase() : "";
+  }
+  function newBoardSeed() {
+    let s = "";
+    try {
+      const buf = new Uint8Array(6);
+      (window.crypto || crypto).getRandomValues(buf);
+      s = Array.from(buf, (b) => b.toString(36).padStart(2, "0")).join("").slice(0, 8);
+    } catch (e) {
+      s = Math.random().toString(36).slice(2, 10);
+    }
+    return s;
+  }
+  // seed文字列から決定的な乱数列（FNV-1a + mulberry32）。同じseedなら全員同じ盤面
+  function seededRng(seedStr) {
+    let h = 2166136261;
+    for (let i = 0; i < seedStr.length; i++) { h ^= seedStr.charCodeAt(i); h = Math.imul(h, 16777619); }
+    let a = h >>> 0;
+    return () => {
+      a = (a + 0x6D2B79F5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
   function bounceBack(pos, last) { return pos>last ? last-(pos-last) : pos; }
   // ゴール着地計算。部屋モードでは部屋設定（goal_rule）に従い、
-  // ソロプレイでは保存された soloGoalRule（既定は "exact"）に従う。
+  // ソロプレイでは保存された soloGoalRule（既定は "easy"）に従う。
   function landedPosition(raw, last) {
     if (raw <= last) return raw;
     const v = (window.DokudamiRoom && window.DokudamiRoom.getView) ? window.DokudamiRoom.getView() : null;
@@ -268,20 +352,13 @@
   // ==== job版ランダム盤面 ====
   // 中間マス（START/GOAL除く21マス）の並びだけシャッフルする。
   // 効果は全て相対移動（+1/-1/+2/-3/1回休み）で絶対位置参照がないため、並び替えで壊れない。
-  // ソロ: 並び順を localStorage に保存し、再開時は同じ盤面。新規開始/リセットで引き直す。
-  // 部屋: 設定をサーバー同期できないため常にランダムとし、部屋コードをシードに
-  //       決定的シャッフルすることで全クライアントで同じ盤面にする。
+  // 盤面はURLで固定する（リロード・共有で同じ並び）:
+  //   部屋: ?room=CODE をシードに決定的シャッフル（全クライアントで同じ盤面）。
+  //         設定をサーバー同期できないため部屋は常にランダム。
+  //   ソロ: ?seed=xxxx をシードに決定的シャッフル。新規開始/リセットでseedを引き直す。
+  //         固定盤面設定時はseedを無視する。
   function jobSeededShuffle(arr, seedStr) {
-    let h = 2166136261;
-    for (let i = 0; i < seedStr.length; i++) { h ^= seedStr.charCodeAt(i); h = Math.imul(h, 16777619); }
-    let a = h >>> 0;
-    const rand = () => { // mulberry32
-      a = (a + 0x6D2B79F5) >>> 0;
-      let t = a;
-      t = Math.imul(t ^ (t >>> 15), t | 1);
-      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
+    const rand = seededRng(seedStr);
     const out = arr.slice();
     for (let i = out.length - 1; i > 0; i--) {
       const j = Math.floor(rand() * (i + 1));
@@ -290,50 +367,50 @@
     return out;
   }
   function jobRoomCode() {
+    // URLの room を最優先（初期描画でソロ盤面→接続後に部屋盤面へ切り替わるのを防ぐ）。
+    // ただし参加中セッションと食い違う古いURLは、実際の参加部屋を優先する
+    const fromUrl = urlRoomCode();
+    const fromSession = sessionRoomCode("job");
+    if (fromUrl && (!fromSession || fromSession === fromUrl)) return fromUrl;
+    if (fromSession) return fromSession;
     try {
       const v = (typeof roomView === "function") ? roomView() : null;
       if (v && v.active && v.room_code) return String(v.room_code).toUpperCase();
     } catch (e) {}
-    try {
-      const s = window.DokudamiRoom && window.DokudamiRoom.getSession && window.DokudamiRoom.getSession("job");
-      if (s && s.room_code) return String(s.room_code).toUpperCase();
-    } catch (e) {}
-    try {
-      const p = new URLSearchParams(location.search);
-      if (p.get("room") && p.get("key")) return p.get("room").toUpperCase();
-    } catch (e) {}
-    return "";
+    return fromUrl;
   }
   function jobRandomBoardKey() { return "dokudamiJobRandomBoardOrder:" + (uraMode ? "ura" : "normal"); }
+  // 新しいseedを生成してURLに載せる（新規開始/リセット時）
   function newJobRandomBoard() {
-    const mid = jobBoardSpaces.slice(1, -1).map((s) => s[0]);
-    for (let i = mid.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      const t = mid[i]; mid[i] = mid[j]; mid[j] = t;
-    }
-    try { localStorage.setItem(jobRandomBoardKey(), JSON.stringify(mid)); } catch (e) {}
+    const seed = newBoardSeed();
+    setUrlParams({ seed: seed });
     jobSpacesCache = null;
+    // 旧方式（localStorageの並び順）しか見ない経路が残っても食い違わないよう併記する
+    try {
+      const mid = jobSeededShuffle(jobBoardSpaces.slice(1, -1), "job-solo:" + (uraMode ? "ura:" : "") + seed)
+        .map((s) => s[0]);
+      localStorage.setItem(jobRandomBoardKey(), JSON.stringify(mid));
+    } catch (e) {}
+    return seed;
   }
   let jobSpacesCache = null;
   function jobSpacesNow() {
     const code = jobRoomCode();
-    const key = code ? "room:" + code : (jobRandomBoardEnabled() ? "solo-random" : "fixed");
-    if (jobSpacesCache && jobSpacesCache.key === key && key !== "solo-random") return jobSpacesCache.spaces;
+    let seed = "";
+    if (!code && jobRandomBoardEnabled()) {
+      seed = urlBoardSeed();
+      if (!seed) seed = newJobRandomBoard(); // seed無しで開いたら発行してURLに固定する
+    }
+    const key = code ? "room:" + code
+      : seed ? "solo-random:" + seed + (uraMode ? ":ura" : "") : "fixed";
+    if (jobSpacesCache && jobSpacesCache.key === key) return jobSpacesCache.spaces;
     let spaces;
     if (code) {
       const mid = jobSeededShuffle(jobBoardSpaces.slice(1, -1), "job:" + (uraMode ? "ura:" : "") + code);
       spaces = [jobBoardSpaces[0]].concat(mid, [jobBoardSpaces[jobBoardSpaces.length - 1]]);
-    } else if (jobRandomBoardEnabled()) {
-      let names = null;
-      try { names = JSON.parse(localStorage.getItem(jobRandomBoardKey()) || "null"); } catch (e) { names = null; }
-      const byName = {};
-      jobBoardSpaces.forEach((s) => { byName[s[0]] = s; });
-      if (!Array.isArray(names) || names.length !== jobBoardSpaces.length - 2 || names.some((n) => !byName[n])) {
-        newJobRandomBoard();
-        try { names = JSON.parse(localStorage.getItem(jobRandomBoardKey()) || "null"); } catch (e) { names = null; }
-      }
-      spaces = [jobBoardSpaces[0]].concat((names || []).map((n) => byName[n]), [jobBoardSpaces[jobBoardSpaces.length - 1]]);
-      if (spaces.length !== jobBoardSpaces.length) spaces = jobBoardSpaces;
+    } else if (seed) {
+      const mid = jobSeededShuffle(jobBoardSpaces.slice(1, -1), "job-solo:" + (uraMode ? "ura:" : "") + seed);
+      spaces = [jobBoardSpaces[0]].concat(mid, [jobBoardSpaces[jobBoardSpaces.length - 1]]);
     } else {
       spaces = jobBoardSpaces;
     }
@@ -519,21 +596,23 @@
     return false;
   }
   // ランダム盤面：中間マスをプールから抽選する（START/GOAL固定）。
-  // 抽選結果は localStorage に保存し、再開しても同じ盤面を維持する。
+  // ソロはURLの ?seed=xxxx で固定する（同じseedなら同じ抽選結果。リロード・共有で不変）。
+  // seedが無い既存の保存盤面はそのまま使い、新規開始/リセットでseedを発行する。
   function randomBoardKey(size) { return "dokudamiLifeRandomBoard:" + size; }
-  function shuffleArr(arr) {
+  function shuffleArr(arr, rng) {
+    const rand = rng || Math.random;
     const a = arr.slice();
     for (let i = a.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
+      const j = Math.floor(rand() * (i + 1));
       const t = a[i]; a[i] = a[j]; a[j] = t;
     }
     return a;
   }
-  function generateRandomBoardNames(size) {
+  function generateRandomBoardNames(size, rng) {
     const need = size - 2;
     const all = LIFE_BASE.slice(1, -1).concat(LIFE_EXTRA, LIFE_NEW_SPACES);
-    const badPool = shuffleArr(all.filter(isBadLifeSpace));
-    const goodPool = shuffleArr(all.filter((sp) => !isBadLifeSpace(sp)));
+    const badPool = shuffleArr(all.filter(isBadLifeSpace), rng);
+    const goodPool = shuffleArr(all.filter((sp) => !isBadLifeSpace(sp)), rng);
     // 本家らしく悪いマスは全体の2〜3割（40マスなら約10マス、60マスなら約15マス）
     const badTarget = Math.min(badPool.length, Math.round(need * 0.26));
     const caps = { rest: 4, moveBack: 3, again: 2, dice: 3, choice: 10 };
@@ -553,7 +632,7 @@
     const unlockMap = (window.NpcSolo && window.NpcSolo.BUILDING_UNLOCK_SPACES) || {};
     Object.keys(unlockMap).forEach((id) => {
       if (picked.some((n) => unlockMap[id].indexOf(n) >= 0)) return;
-      const cands = shuffleArr(all.filter((sp) => unlockMap[id].indexOf(sp.name) >= 0));
+      const cands = shuffleArr(all.filter((sp) => unlockMap[id].indexOf(sp.name) >= 0), rng);
       if (cands.length) tryPick(cands[0], true);
     });
     // まず悪いマスを目標数まで（上限を守りつつ、足りなければ上限緩和）
@@ -563,19 +642,36 @@
     goodPool.forEach((sp) => tryPick(sp, false));
     goodPool.forEach((sp) => tryPick(sp, true));
     badPool.forEach((sp) => tryPick(sp, true));
-    return shuffleArr(picked).slice(0, need);
+    return shuffleArr(picked, rng).slice(0, need);
   }
+  // 新しいseedを発行してURLに載せ、そのseedで盤面を抽選する（新規開始/リセット時）
   function newRandomBoard(size) {
     const sz = size || soloLifeSize();
-    try { localStorage.setItem(randomBoardKey(sz), JSON.stringify(generateRandomBoardNames(sz))); } catch (e) {}
+    const seed = newBoardSeed();
+    setUrlParams({ seed: seed });
+    try {
+      localStorage.setItem(randomBoardKey(sz),
+        JSON.stringify(generateRandomBoardNames(sz, seededRng("life-solo:" + sz + ":" + seed))));
+    } catch (e) {}
     Object.keys(lifeSpacesCache).forEach((k) => { delete lifeSpacesCache[k]; });
   }
   function randomBoardSpaces(size) {
     let names = null;
-    try { names = JSON.parse(localStorage.getItem(randomBoardKey(size)) || "null"); } catch (e) { names = null; }
-    if (!Array.isArray(names) || names.length !== size - 2) {
-      names = generateRandomBoardNames(size);
+    const seed = urlBoardSeed();
+    if (seed) {
+      // URLのseedが正。同じseed＋同じマス数なら誰が開いても同じ盤面
+      names = generateRandomBoardNames(size, seededRng("life-solo:" + size + ":" + seed));
       try { localStorage.setItem(randomBoardKey(size), JSON.stringify(names)); } catch (e) {}
+    } else {
+      try { names = JSON.parse(localStorage.getItem(randomBoardKey(size)) || "null"); } catch (e) { names = null; }
+      if (!Array.isArray(names) || names.length !== size - 2) {
+        // 保存盤面もseedも無い初回だけseedを発行してURLに固定する。
+        // 既存の保存盤面がある間はseedを付けない（付けると盤面が変わってしまうため）
+        const s = newBoardSeed();
+        setUrlParams({ seed: s });
+        names = generateRandomBoardNames(size, seededRng("life-solo:" + size + ":" + s));
+        try { localStorage.setItem(randomBoardKey(size), JSON.stringify(names)); } catch (e) {}
+      }
     }
     const byName = {};
     LIFE_BASE.concat(LIFE_EXTRA, LIFE_NEW_SPACES).forEach((sp) => { byName[sp.name] = sp; });
@@ -589,9 +685,13 @@
   function lifeSpacesNow() {
     const size = lifeBoardSize();
     let inRoom = false;
-    try { inRoom = roomActive() || roomLinkPending(); } catch (e) { inRoom = false; }
+    // セッション復帰前（初期描画）でも部屋盤面になるよう、保存セッションとURLも見る
+    try {
+      inRoom = roomActive() || roomLinkPending() ||
+        !!sessionRoomCode("life") || !!urlRoomCode();
+    } catch (e) { inRoom = false; }
     const useRandom = size !== 10 && !inRoom && randomBoardEnabled();
-    const key = size + (useRandom ? ":random" : ":fixed");
+    const key = size + (useRandom ? ":random:" + (urlBoardSeed() || "saved") : ":fixed");
     if (!lifeSpacesCache[key]) {
       lifeSpacesCache[key] = size === 10 ? LIFE_LEGACY
         : useRandom ? randomBoardSpaces(size) : buildLifeSpaces(size);
@@ -2073,6 +2173,7 @@
     if(!d)return;
     const mode=$("jobBoard")?"job":($("lifeBoard")?"life":null);
     if(!mode)return;
+    syncRoomUrl(); // 参加確定したらURLを ?room=CODE に固定し招待keyを消す
     announceRoomMoves(d, mode);
     const me=d.players&&d.players[d.you_index];
     if(me&&me.state&&!roomSynced){
@@ -2277,6 +2378,7 @@
     });
   }
   function updateJob() {
+    syncRoomUrl();
     renderBoard("jobBoard",jobSpacesNow(),job.position,jobPath);
     const last=jobLast();
     if($("positionText"))$("positionText").textContent=job.position===0?"START / 0":job.position===last?`GOAL / ${last}`:`マス ${job.position} / ${last}`;
@@ -3485,6 +3587,7 @@
     renderLifeRecentEvents();
   }
   function updateLife(){
+    syncRoomUrl();
     const size=lifeBoardSize();
     const spaces=lifeRenderSpaces();
     const board=$("lifeBoard");
@@ -3959,6 +4062,17 @@
     if(ok)ok.addEventListener("click",close);
     backdrop.addEventListener("click",(e)=>{if(e.target===backdrop)close();});
   })();
+  // 部屋を出たらURLの room を外してソロ盤面に戻す（save.js の退出処理の後に走らせる）
+  document.addEventListener("click",(e)=>{
+    if(e.target&&e.target.id==="roomLeaveYesBtn"){
+      setTimeout(()=>{
+        syncRoomUrl();
+        if($("jobBoard"))updateJob();
+        if($("lifeBoard"))updateLife();
+        updateSoloRulePanel();
+      },0);
+    }
+  });
   seedDokudami();
   window.addEventListener("resize",()=>{
     drawRoute($("jobBoard"));

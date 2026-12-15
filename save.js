@@ -1142,7 +1142,7 @@
     paintMode();
 
     // 部屋の設定トグル（ゴール方式・終了方式・盤面の長さ）。ボタンが無いページでは既定値のまま。
-    var selGoal = "exact";
+    var selGoal = "easy";
     var selEnd = "all";
     var selBoard = 40; // 人生版 v2 の盤面マス数（40/60）
     function bindRuleBtns(selector, attr, apply) {
