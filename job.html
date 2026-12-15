@@ -100,14 +100,14 @@
       <h2 id="missionTitle">ミッション</h2>
       <p id="missionText"></p>
       <div id="missionActions"></div>
-      <button class="ghost-button mission-chat-open-btn" id="missionChatOpenBtn" type="button" hidden><i class="fa-solid fa-comments" aria-hidden="true"></i> チャットに投稿</button>
+      <button class="ghost-button mission-chat-open-btn" id="missionChatOpenBtn" type="button"><i class="fa-solid fa-comments" aria-hidden="true"></i> チャットに投稿</button>
       <button class="primary-button" id="closeMission" type="button">すすむ</button>
     </section>
   </div>
   <div class="modal-backdrop mission-chat-backdrop" id="missionChatModal" hidden>
     <section class="roulette-modal mission-chat-modal" role="dialog" aria-modal="true" aria-labelledby="missionChatModalTitle">
       <button class="modal-close" id="closeMissionChat" type="button" aria-label="閉じる">×</button>
-      <p class="eyebrow">ROOM CHAT</p>
+      <p class="eyebrow" id="missionChatEyebrow">ROOM CHAT</p>
       <h2 id="missionChatModalTitle">チャットに投稿</h2>
       <p id="missionChatLead"></p>
       <div class="chat-log mission-chat-log" id="missionChatLog" aria-live="polite"></div>

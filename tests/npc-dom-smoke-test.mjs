@@ -435,11 +435,13 @@ const appSrc = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
   for (const id of ["missionChatOpenBtn", "missionChatModal", "missionChatLog", "missionChatInput", "missionChatSendBtn", "missionChatStatus", "missionChatBackBtn"]) {
     assert.ok(jobSrc.includes(`id="${id}"`), "job.htmlに" + id);
   }
-  assert.ok(jobSrc.includes('id="missionChatOpenBtn" type="button" hidden'), "投稿ボタン初期は非表示（ソロで出ない）");
+  assert.ok(!jobSrc.includes('id="missionChatOpenBtn" type="button" hidden'), "投稿ボタンはソロでも常時表示");
   assert.ok(jobSrc.includes('id="missionChatModal" hidden'), "チャットモーダル初期は非表示");
   assert.ok(appSrc.includes("openMissionChatModal"), "ボタンでチャットモーダルを開く");
   assert.ok(appSrc.includes("mirrorMissionChatLog"), "下部チャットログをミラー");
-  assert.ok(appSrc.includes("roomActive()&&window.DokudamiRoom"), "部屋対戦中のみ表示");
+  assert.ok(appSrc.includes("dokudamiJobSoloChatLog:v1"), "ソロはローカルログに保存");
+  assert.ok(appSrc.includes("ひと言をメモしておこう"), "ソロ時のモーダル文言");
+  assert.ok(appSrc.includes("clearSoloChatLog();"), "リセットでソロログをクリア");
   assert.ok(appSrc.includes('missionChatTitle+"："'), "マス名を前置きして投稿");
   assert.ok(appSrc.includes("window.DokudamiRoom.sendChat(body)"), "下部チャットと同じsendChat経路");
   assert.ok(appSrc.includes("投稿したよ ✓"), "投稿後表示");
