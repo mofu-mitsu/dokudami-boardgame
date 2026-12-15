@@ -19,6 +19,9 @@ class El {
     this.scrollHeight = 0;
     this.listeners = {};
     this._attrs = {};
+    this.dataset = {};
+    this.scrollTop = 0;
+    this._registry = null;
     this.style = { setProperty() {} };
     const self = this;
     this.classList = {
@@ -28,13 +31,25 @@ class El {
       contains(cls) { return self.className.split(/\s+/).includes(cls); }
     };
   }
+  get id() { return this._id || ""; }
+  set id(v) { this._id = String(v); if (this._registry) this._registry.set(this._id, this); }
   get textContent() { return this._text; }
   set textContent(v) { this._text = String(v); this.children = []; }
   get innerHTML() { return this._html; }
-  set innerHTML(v) { this._html = String(v); this.children = []; this._text = ""; }
+  set innerHTML(v) {
+    this._html = String(v); this.children = []; this._text = "";
+    // 動的生成モーダルの id 付き要素を登録して getElementById で引けるようにする
+    if (this._registry) {
+      for (const m of this._html.matchAll(/id="([^"]+)"/g)) {
+        if (!this._registry.has(m[1])) { const e = new El(); e._registry = this._registry; this._registry.set(m[1], e); }
+        this.children.push(this._registry.get(m[1]));
+      }
+    }
+  }
   get firstChild() { return this.children[0] || null; }
   get childElementCount() { return this.children.length; }
   appendChild(c) { this.children.push(c); return c; }
+  removeChild(c) { const i = this.children.indexOf(c); if (i >= 0) this.children.splice(i, 1); return c; }
   insertBefore(c) { this.children.unshift(c); return c; }
   querySelector() { return null; }
   querySelectorAll(sel) {
@@ -46,14 +61,18 @@ class El {
   removeEventListener() {}
   setAttribute(k, v) { this._attrs[k] = String(v); }
   getAttribute(k) { return k in this._attrs ? this._attrs[k] : null; }
-  click() { (this.listeners.click || []).forEach((fn) => fn({ preventDefault() {}, stopPropagation() {} })); }
+  click() {
+    const ev = { preventDefault() {}, stopPropagation() {}, target: this };
+    (this.listeners.click || []).forEach((fn) => fn(ev));
+    if (typeof this.onclick === "function") this.onclick(ev);
+  }
 }
 
-function makeWorld(ids) {
+function makeWorld(ids, sharedStore) {
   const registry = new Map();
-  const el = (id) => { if (!registry.has(id)) registry.set(id, new El()); return registry.get(id); };
+  const el = (id) => { if (!registry.has(id)) { const e = new El(); e._registry = registry; registry.set(id, e); } return registry.get(id); };
   ids.forEach(el);
-  const store = new Map();
+  const store = sharedStore || new Map();
   const localStorage = {
     getItem: (k) => (store.has(k) ? store.get(k) : null),
     setItem: (k, v) => store.set(k, String(v)),
@@ -61,12 +80,12 @@ function makeWorld(ids) {
   };
   const document = {
     getElementById: (id) => registry.get(id) || null,
-    createElement: (tag) => new El(tag),
-    createElementNS: (ns, tag) => new El(tag),
+    createElement: (tag) => { const e = new El(tag); e._registry = registry; return e; },
+    createElementNS: (ns, tag) => { const e = new El(tag); e._registry = registry; return e; },
     createTextNode: (t) => { const e = new El("span"); e._text = String(t); return e; },
     querySelectorAll: () => [],
     addEventListener() {},
-    body: { classList: { contains: () => false }, getAttribute: () => "life" }
+    body: (() => { const b = new El("body"); b._registry = registry; b.setAttribute("data-page-mode", "life"); return b; })()
   };
   return { registry, el, store, localStorage, document };
 }
@@ -115,7 +134,8 @@ const appSrc = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
     "turnChangePop", "lifeGuideText", "lifeScenery", "lifeMapViewport", "garden",
     "startFinanceModal", "startFinanceG", "startStockPrice", "startStockHold",
     "startInsuranceState", "startStockBuy1Btn", "startStockBuy5Btn",
-    "startInsuranceJoinBtn", "startFinanceLaterBtn", "closeStartFinanceModal"];
+    "startInsuranceJoinBtn", "startFinanceLaterBtn", "closeStartFinanceModal",
+    "npcChatLog", "lifeRecentLog", "toggleRecentLogBtn"];
   const w = makeWorld(ids);
   w.el("resultModal").hidden = true;
   w.el("lifeMissionModal").hidden = true;
@@ -196,6 +216,217 @@ const appSrc = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
   assert.equal(typeof saved.npcs[0].insured, "boolean", "NPC保険状態が保存される");
   assert.ok(Array.isArray(saved.npcs[0].unlockedBuildings), "NPC解放状態が保存される");
   console.log("ok - life NPC init + one round (speech:", w.el("npcSpeech").textContent, ")");
+}
+
+// ---------- 履歴保持：保存と再開復元 ----------
+{
+  // 上の life 世界で履歴が保存されていることを、同じ store で開き直して確認する
+  // （このブロックは直前のブロックの store を使えないため、専用に履歴入り store を作る）
+  const ids = ["lifeBoard", "boardGarden", "lifeDice", "modalDice", "lifeRollButton", "lifeQuickRollBtn",
+    "lifePositionText", "lifeProgressBar", "lifeEventTitle", "lifeEventText", "lifeMissionBarTitle",
+    "lifeMissionBarText", "lifeTurnStatus", "lifeMissionModal", "lifeMissionTitle", "lifeMissionText",
+    "closeLifeMission", "lifeMissionActions", "lifeModalDiceStage", "lifeModalDice", "lifeStatsPanel",
+    "statG", "statHappy", "statSkill", "statLuck", "lifeSizePanel", "lifeResetButton", "diceFab",
+    "diceModal", "closeDiceModal", "modalRollButton", "resultModal", "resultList", "confettiLayer",
+    "closeResult", "npcStatusCard", "npcStatusList", "npcSpeech", "turnSpotlightBanner",
+    "turnSpotlightIcon", "turnSpotlightTitle", "turnSpotlightSub", "turnSpotlightBadge",
+    "turnChangePop", "lifeGuideText", "lifeScenery", "lifeMapViewport", "garden",
+    "startFinanceModal", "startFinanceG", "startStockPrice", "startStockHold",
+    "startInsuranceState", "startStockBuy1Btn", "startStockBuy5Btn",
+    "startInsuranceJoinBtn", "startFinanceLaterBtn", "closeStartFinanceModal",
+    "npcChatLog", "lifeRecentLog", "toggleRecentLogBtn"];
+  const store = new Map();
+  store.set("dokudamiNpcIds", JSON.stringify(["momoka"]));
+  store.set("dokudamiPlayerName", "みつき");
+  store.set("dokudamiLifeHistory:v1", JSON.stringify({
+    chat: [
+      { name: "ももか", img: "momoka", mine: false, line: "私が一番に決まってるじゃない！" },
+      { name: "みつき", img: "", mine: true, line: "がんばろう" }
+    ],
+    recent: [
+      { icon: "🔓", title: "建物が解放された", detail: "きらめきアトリエ（1,200G）がマイタウンで建築可能になった" },
+      { icon: "💴", title: "給料日！", detail: "みつきに給料 +300G" }
+    ]
+  }));
+  const w = makeWorld(ids, store);
+  w.el("resultModal").hidden = true;
+  w.el("lifeMissionModal").hidden = true;
+  w.el("diceModal").hidden = true;
+  w.el("npcStatusCard").hidden = true;
+  w.el("startFinanceModal").hidden = true;
+  const ctx = {
+    window: {}, document: w.document, localStorage: w.localStorage, console,
+    location: { search: "", href: "" },
+    setTimeout, clearTimeout, setInterval, clearInterval,
+    requestAnimationFrame: (fn) => fn(),
+    URLSearchParams, Image: class { },
+    navigator: {}
+  };
+  ctx.window = ctx; ctx.globalThis = ctx;
+  ctx.window.addEventListener = () => {};
+  vm.createContext(ctx);
+  vm.runInContext(rosterSrc, ctx);
+  vm.runInContext(npcSrc, ctx);
+  vm.runInContext(appSrc, ctx);
+  assert.equal(w.el("npcChatLog").children.length, 2, "再開時にNPC CHAT履歴が復元される");
+  const deepText = (e) => (e.textContent || "") + (e.children || []).map(deepText).join("");
+  const firstRowText = deepText(w.el("npcChatLog").children[0]);
+  assert.ok(firstRowText.includes("ももか"), "復元チャットの名前: " + firstRowText);
+  assert.ok(w.el("lifeRecentLog").children.length >= 2, "再開時に最近の出来事が復元される");
+  const recentText = w.el("lifeRecentLog").children.map(deepText).join(" / ");
+  assert.ok(recentText.includes("建物が解放された"), "復元した出来事: " + recentText);
+  console.log("ok - history restore on resume (chat + recent)");
+}
+
+// ---------- 建物解放モーダル ----------
+{
+  const ids = ["lifeBoard", "boardGarden", "lifeDice", "modalDice", "lifeRollButton", "lifeQuickRollBtn",
+    "lifePositionText", "lifeProgressBar", "lifeEventTitle", "lifeEventText", "lifeMissionBarTitle",
+    "lifeMissionBarText", "lifeTurnStatus", "lifeMissionModal", "lifeMissionTitle", "lifeMissionText",
+    "closeLifeMission", "lifeMissionActions", "lifeModalDiceStage", "lifeModalDice", "lifeStatsPanel",
+    "statG", "statHappy", "statSkill", "statLuck", "lifeSizePanel", "lifeResetButton", "diceFab",
+    "diceModal", "closeDiceModal", "modalRollButton", "resultModal", "resultList", "confettiLayer",
+    "closeResult", "npcStatusCard", "npcStatusList", "npcSpeech", "turnSpotlightBanner",
+    "turnSpotlightIcon", "turnSpotlightTitle", "turnSpotlightSub", "turnSpotlightBadge",
+    "turnChangePop", "lifeGuideText", "lifeScenery", "lifeMapViewport", "garden",
+    "startFinanceModal", "startFinanceG", "startStockPrice", "startStockHold",
+    "startInsuranceState", "startStockBuy1Btn", "startStockBuy5Btn",
+    "startInsuranceJoinBtn", "startFinanceLaterBtn", "closeStartFinanceModal",
+    "npcChatLog", "lifeRecentLog", "toggleRecentLogBtn", "townModal"];
+  const w = makeWorld(ids);
+  w.el("resultModal").hidden = true;
+  w.el("lifeMissionModal").hidden = true;
+  w.el("diceModal").hidden = true;
+  w.el("npcStatusCard").hidden = true;
+  w.el("startFinanceModal").hidden = true;
+  w.el("townModal").hidden = true;
+  w.store.set("dokudamiNpcIds", JSON.stringify(["momoka"]));
+  w.store.set("dokudamiNpcFresh", "1");
+  w.store.set("dokudamiLifeFresh", "1");
+  w.store.set("dokudamiRandomBoard", "off"); // 固定盤面：1マス目「実家に帰る」でコテージ解放
+  const mathStub = Object.assign(Object.create(Math), { random: () => 0 }); // サイコロ1固定
+  const ctx = {
+    window: {}, document: w.document, localStorage: w.localStorage, console,
+    location: { search: "", href: "" },
+    setTimeout, clearTimeout, setInterval, clearInterval,
+    requestAnimationFrame: (fn) => fn(),
+    URLSearchParams, Image: class { },
+    navigator: {}, Math: mathStub
+  };
+  ctx.window = ctx; ctx.globalThis = ctx;
+  ctx.window.addEventListener = () => {};
+  vm.createContext(ctx);
+  vm.runInContext(rosterSrc, ctx);
+  vm.runInContext(npcSrc, ctx);
+  vm.runInContext(appSrc, ctx);
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  await sleep(1700); // 挨拶→開始モーダル
+  assert.equal(w.el("startFinanceModal").hidden, false, "開始モーダルが開く");
+  w.el("startFinanceLaterBtn").click();
+  w.el("lifeQuickRollBtn").click();
+  await sleep(1700); // サイコロ演出→イベントモーダル
+  assert.equal(w.el("lifeMissionModal").hidden, false, "イベントモーダル表示中");
+  assert.ok(!w.registry.has("unlockBuildingModal") || w.el("unlockBuildingModal").hidden !== false,
+    "解放モーダルはイベントモーダルの後に出る（重ねない）");
+  w.el("closeLifeMission").click();
+  assert.equal(w.el("unlockBuildingModal").hidden, false, "イベントを閉じたら解放モーダル");
+  assert.ok(w.el("unlockBuildingTitle").textContent.includes("こもれびコテージが解放されたよ"),
+    "解放タイトル: " + w.el("unlockBuildingTitle").textContent);
+  assert.ok(w.el("unlockBuildingMeta").textContent.includes("価格 600G"), "価格表示: " + w.el("unlockBuildingMeta").textContent);
+  assert.ok(w.el("unlockBuildingMeta").textContent.includes("資産価値 950G"), "資産価値表示");
+  assert.ok(w.el("unlockBuildingMeta").textContent.includes("残り 700G"), "買った後の残り: " + w.el("unlockBuildingMeta").textContent);
+  assert.equal(w.el("unlockBuildingBuyBtn").disabled, false, "買える時は有効");
+  assert.ok(w.el("unlockBuildingBuyBtn").textContent.includes("今すぐ建てる（600G）"), "購入ボタン文言");
+  assert.ok(appSrc.includes("あとでコレクション（マイタウン）からいつでも購入できるよ"), "あとで表記がある");
+  w.el("unlockBuildingBuyBtn").click();
+  assert.equal(w.el("unlockBuildingModal").hidden, true, "建てたら閉じる");
+  const hist = JSON.parse(w.store.get("dokudamiLifeHistory:v1") || "null");
+  assert.ok(hist && hist.recent.some((e) => e.title === "建物を建てた"), "購入が履歴に残る");
+  assert.ok(hist.chat.length >= 1, "NPC CHATが履歴に保存される");
+  await sleep(3400); // NPC手番が回って戻る
+  assert.equal(w.el("lifeQuickRollBtn").disabled, false, "解放モーダル後も手番が進む");
+  console.log("ok - building unlock modal (after event, buy now, history saved)");
+}
+
+// ---------- 建物解放モーダル（買えない場合） ----------
+{
+  const ids = ["lifeBoard", "boardGarden", "lifeDice", "modalDice", "lifeRollButton", "lifeQuickRollBtn",
+    "lifePositionText", "lifeProgressBar", "lifeEventTitle", "lifeEventText", "lifeMissionBarTitle",
+    "lifeMissionBarText", "lifeTurnStatus", "lifeMissionModal", "lifeMissionTitle", "lifeMissionText",
+    "closeLifeMission", "lifeMissionActions", "lifeModalDiceStage", "lifeModalDice", "lifeStatsPanel",
+    "statG", "statHappy", "statSkill", "statLuck", "lifeSizePanel", "lifeResetButton", "diceFab",
+    "diceModal", "closeDiceModal", "modalRollButton", "resultModal", "resultList", "confettiLayer",
+    "closeResult", "npcStatusCard", "npcStatusList", "npcSpeech", "turnSpotlightBanner",
+    "turnSpotlightIcon", "turnSpotlightTitle", "turnSpotlightSub", "turnSpotlightBadge",
+    "turnChangePop", "lifeGuideText", "lifeScenery", "lifeMapViewport", "garden",
+    "startFinanceModal", "startFinanceG", "startStockPrice", "startStockHold",
+    "startInsuranceState", "startStockBuy1Btn", "startStockBuy5Btn",
+    "startInsuranceJoinBtn", "startFinanceLaterBtn", "closeStartFinanceModal",
+    "npcChatLog", "lifeRecentLog", "toggleRecentLogBtn", "townModal"];
+  const w = makeWorld(ids);
+  w.el("resultModal").hidden = true;
+  w.el("lifeMissionModal").hidden = true;
+  w.el("diceModal").hidden = true;
+  w.el("npcStatusCard").hidden = true;
+  w.el("startFinanceModal").hidden = true;
+  w.el("townModal").hidden = true;
+  w.store.set("dokudamiNpcIds", JSON.stringify(["momoka"]));
+  w.store.set("dokudamiNpcFresh", "1");
+  w.store.set("dokudamiLifeFresh", "1");
+  w.store.set("dokudamiRandomBoard", "off"); // 固定盤面：1マス目「実家に帰る」でコテージ解放
+  const mathStub = Object.assign(Object.create(Math), { random: () => 0 }); // サイコロ1固定
+  const ctx = {
+    window: {}, document: w.document, localStorage: w.localStorage, console,
+    location: { search: "", href: "" },
+    setTimeout, clearTimeout, setInterval, clearInterval,
+    requestAnimationFrame: (fn) => fn(),
+    URLSearchParams, Image: class { },
+    navigator: {}, Math: mathStub
+  };
+  ctx.window = ctx; ctx.globalThis = ctx;
+  ctx.window.addEventListener = () => {};
+  vm.createContext(ctx);
+  vm.runInContext(rosterSrc, ctx);
+  vm.runInContext(npcSrc, ctx);
+  vm.runInContext(appSrc, ctx);
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  await sleep(1700); // 挨拶→開始モーダル
+  assert.equal(w.el("startFinanceModal").hidden, false, "開始モーダルが開く");
+  w.el("startStockBuy1Btn").click();
+  w.el("startStockBuy1Btn").click(); // 所持金0G
+  w.el("startFinanceLaterBtn").click();
+  w.el("lifeQuickRollBtn").click();
+  await sleep(1700); // サイコロ演出→イベントモーダル
+  assert.equal(w.el("lifeMissionModal").hidden, false, "イベントモーダル表示中");
+  assert.ok(!w.registry.has("unlockBuildingModal") || w.el("unlockBuildingModal").hidden !== false,
+    "解放モーダルはイベントモーダルの後に出る（重ねない）");
+  w.el("closeLifeMission").click();
+  assert.equal(w.el("unlockBuildingModal").hidden, false, "イベントを閉じたら解放モーダル");
+  assert.ok(w.el("unlockBuildingTitle").textContent.includes("こもれびコテージが解放されたよ"),
+    "解放タイトル: " + w.el("unlockBuildingTitle").textContent);
+  assert.ok(w.el("unlockBuildingMeta").textContent.includes("価格 600G"), "価格表示: " + w.el("unlockBuildingMeta").textContent);
+  assert.ok(w.el("unlockBuildingMeta").textContent.includes("資産価値 950G"), "資産価値表示");
+  assert.ok(w.el("unlockBuildingMeta").textContent.includes("あと 300G 必要"), "不足額表示: " + w.el("unlockBuildingMeta").textContent);
+  assert.equal(w.el("unlockBuildingBuyBtn").disabled, true, "買えない時は無効");
+  assert.ok(w.el("unlockBuildingBuyBtn").textContent.includes("あと 300G"), "購入ボタンに不足額");
+  assert.ok(appSrc.includes("あとでコレクション（マイタウン）からいつでも購入できるよ"), "あとで表記がある");
+  w.el("unlockBuildingLaterBtn").click();
+  assert.equal(w.el("unlockBuildingModal").hidden, true, "あとで閉じる");
+  const hist = JSON.parse(w.store.get("dokudamiLifeHistory:v1") || "null");
+  assert.ok(hist && hist.recent.some((e) => e.title === "建物が解放された"), "解放が履歴に残る");
+  assert.ok(hist.chat.length >= 1, "NPC CHATが履歴に保存される");
+  await sleep(3400); // NPC手番が回って戻る
+  assert.equal(w.el("lifeQuickRollBtn").disabled, false, "解放モーダル後も手番が進む");
+  console.log("ok - building unlock modal (cannot afford, later)");
+}
+
+// ---------- ポータル動線（静的確認） ----------
+{
+  const indexSrc = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const links = indexSrc.match(/https:\/\/mofu-mitsu\.github\.io\/Torinooka_portal\//g) || [];
+  assert.equal(links.length, 2, "タイトルとキャラ選択にポータルリンク");
+  assert.ok(indexSrc.includes("とりの丘ポータルでキャラを見る"), "ポータルリンク文言");
+  console.log("ok - torinooka portal links");
 }
 
 console.log("\ndom smoke passed");

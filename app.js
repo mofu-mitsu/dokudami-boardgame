@@ -658,22 +658,89 @@
     if (roomActive()) return true;
     return (life.buildings || []).includes(id) || (life.unlockedBuildings || []).includes(id);
   }
+  // 解放モーダルのキュー。イベントモーダルを閉じた後に出す（重ねない）。
+  // 複数同時解放は順番に1つずつ。NPCの解放ではここを通らないので出ない。
+  const unlockModalQueue = [];
   function checkBuildingUnlock(space, notes) {
     if (!space || roomActive() || !window.NpcSolo || !window.NpcSolo.unlockBuildingsForSpace) return [];
     const fresh = window.NpcSolo.unlockBuildingsForSpace(life, space.name);
     fresh.forEach((id) => {
       const b = LIFE_BUILDING_MAP[id];
       if (!b) return;
-      const afford = life.stats.g >= b.cost;
-      const line = "🔓 「" + b.name + "」が解放されたよ！" +
-        (afford ? "今の所持金でマイタウンから建てられるよ（" + fmtNum(b.cost) + "G）"
-                : "マイタウンで建てられるようになったよ（" + fmtNum(b.cost) + "G）");
+      const line = "🔓 「" + b.name + "」が解放されたよ！コレクション（マイタウン）からいつでも建てられるよ（" + fmtNum(b.cost) + "G）";
       if (notes) notes.push(line);
       pushLifeRecentEvent("🔓", "建物が解放された", b.name + "（" + fmtNum(b.cost) + "G）がマイタウンで建築可能になった");
-      showGuideToast(line);
-      if (afford && typeof buildingHintNotified !== "undefined") buildingHintNotified.add(id);
+      // 解放モーダルで案内するので、ガイドトーストは出さない（二重通知防止）。
+      // 「建てられるようになった」案内も一旦止め、買えないまま後回しにしたら再開する。
+      if (typeof buildingHintNotified !== "undefined") buildingHintNotified.add(id);
+      if (!(life.buildings || []).includes(id) && !unlockModalQueue.includes(id)) unlockModalQueue.push(id);
     });
     return fresh;
+  }
+  function showNextUnlockModal(onDone) {
+    const done = typeof onDone === "function" ? onDone : () => {};
+    while (unlockModalQueue.length && (life.buildings || []).includes(unlockModalQueue[0])) unlockModalQueue.shift();
+    if (!unlockModalQueue.length || roomActive() || !document.body || typeof document.body.appendChild !== "function") {
+      unlockModalQueue.length = 0;
+      done();
+      return;
+    }
+    const id = unlockModalQueue.shift();
+    const b = LIFE_BUILDING_MAP[id];
+    if (!b) { showNextUnlockModal(done); return; }
+    let modal = $("unlockBuildingModal");
+    if (!modal) {
+      modal = document.createElement("div");
+      modal.id = "unlockBuildingModal";
+      modal.className = "modal-backdrop unlock-building-backdrop";
+      modal.innerHTML =
+        '<section class="roulette-modal unlock-building-modal" role="dialog" aria-modal="true" aria-labelledby="unlockBuildingTitle">' +
+        '<button class="modal-close" type="button" id="unlockBuildingClose" aria-label="閉じる">×</button>' +
+        '<p class="eyebrow">BUILDING UNLOCKED</p>' +
+        '<div class="unlock-building-icon" id="unlockBuildingIcon" aria-hidden="true"></div>' +
+        '<h2 id="unlockBuildingTitle"></h2>' +
+        '<p id="unlockBuildingDesc"></p>' +
+        '<div class="unlock-building-meta" id="unlockBuildingMeta"></div>' +
+        '<button class="primary-button" type="button" id="unlockBuildingBuyBtn"></button>' +
+        '<button class="ghost-button" type="button" id="unlockBuildingLaterBtn">あとで</button>' +
+        '<p class="unlock-building-note">あとでコレクション（マイタウン）からいつでも購入できるよ</p>' +
+        '</section>';
+      document.body.appendChild(modal);
+    }
+    const afford = life.stats.g >= b.cost;
+    const after = life.stats.g - b.cost;
+    if ($("unlockBuildingIcon")) $("unlockBuildingIcon").textContent = b.icon;
+    if ($("unlockBuildingTitle")) $("unlockBuildingTitle").textContent = "🔓 " + b.name + "が解放されたよ！";
+    if ($("unlockBuildingDesc")) $("unlockBuildingDesc").textContent = b.desc || "";
+    if ($("unlockBuildingMeta")) {
+      $("unlockBuildingMeta").textContent =
+        "価格 " + fmtNum(b.cost) + "G ／ 資産価値 " + fmtNum(b.value) + "G" +
+        (fxSummaryText(b.fx) ? " ／ " + fxSummaryText(b.fx) : "") +
+        " ／ 所持金 " + fmtNum(life.stats.g) + "G" +
+        (afford ? "（建てたら残り " + fmtNum(after) + "G）" : "（あと " + fmtNum(b.cost - life.stats.g) + "G 必要）");
+    }
+    const buyBtn = $("unlockBuildingBuyBtn");
+    if (buyBtn) {
+      buyBtn.disabled = !afford;
+      buyBtn.textContent = afford
+        ? "今すぐ建てる（" + fmtNum(b.cost) + "G）"
+        : "今すぐ建てる（あと " + fmtNum(b.cost - life.stats.g) + "G）";
+      buyBtn.onclick = () => {
+        modal.hidden = true;
+        buyTownItem("building", id);
+        showNextUnlockModal(done);
+      };
+    }
+    const later = () => {
+      modal.hidden = true;
+      // 買えないまま後回しにしたら、貯まった時に「建てられるよ」案内を出す
+      if (life.stats.g < b.cost && typeof buildingHintNotified !== "undefined") buildingHintNotified.delete(id);
+      showNextUnlockModal(done);
+    };
+    if ($("unlockBuildingLaterBtn")) $("unlockBuildingLaterBtn").onclick = later;
+    if ($("unlockBuildingClose")) $("unlockBuildingClose").onclick = later;
+    modal.onclick = (e) => { if (e.target === modal) later(); };
+    modal.hidden = false;
   }
   function lifeSalaryAmount(stats, job) {
     if (window.NpcSolo && window.NpcSolo.salaryAmount) return window.NpcSolo.salaryAmount(stats, job);
@@ -1125,6 +1192,70 @@
   }
   const job = {position:0,busy:false,skip:false,rolls:0};
   const life = {position:0,busy:false,rolls:0,skip:false,treasures:[],buildings:[],unlockedBuildings:[],land:0,job:null,stocks:0,insured:false,stats:{g:LIFE_STATS0.g,happy:LIFE_STATS0.happy,skill:LIFE_STATS0.skill,luck:LIFE_STATS0.luck}};
+  // ==== 履歴保持（NPC CHAT・最近の出来事）====
+  // ブラウザを誤って閉じても続きから再開した時に残るよう localStorage へ保存する。
+  // ソロ/NPCのみ（部屋プレイでは保存も復元もしない）。新規開始/リセットでクリア。
+  const LIFE_HISTORY_KEY = "dokudamiLifeHistory:v1";
+  const LIFE_CHAT_HISTORY_MAX = 60;
+  const LIFE_RECENT_HISTORY_MAX = 20;
+  const lifeChatHistory = [];   // {name, img, mine, line} 古い順
+  const lifeRecentEvents = [];  // {icon, title, detail} 新しい順
+  function lifeHistoryEnabled() {
+    try { return !!$("lifeBoard") && !hasRoomLink && !roomActive(); } catch (e) { return false; }
+  }
+  function saveLifeHistory() {
+    if (!lifeHistoryEnabled()) return;
+    try {
+      localStorage.setItem(LIFE_HISTORY_KEY, JSON.stringify({
+        chat: lifeChatHistory.slice(-LIFE_CHAT_HISTORY_MAX),
+        recent: lifeRecentEvents.slice(0, LIFE_RECENT_HISTORY_MAX)
+      }));
+    } catch (e) {}
+  }
+  function clearLifeHistory() {
+    unlockModalQueue.length = 0;
+    const unlockModal = $("unlockBuildingModal");
+    if (unlockModal) unlockModal.hidden = true;
+    lifeChatHistory.length = 0;
+    lifeRecentEvents.length = 0;
+    try { localStorage.removeItem(LIFE_HISTORY_KEY); } catch (e) {}
+    const log = $("npcChatLog");
+    if (log) log.innerHTML = "";
+    if (typeof renderLifeRecentEvents === "function") renderLifeRecentEvents();
+  }
+  function restoreLifeHistory() {
+    if (!lifeHistoryEnabled()) return;
+    let data = null;
+    try { data = JSON.parse(localStorage.getItem(LIFE_HISTORY_KEY) || "null"); } catch (e) { data = null; }
+    if (!data || typeof data !== "object") return;
+    if (Array.isArray(data.recent)) {
+      lifeRecentEvents.length = 0;
+      data.recent.slice(0, LIFE_RECENT_HISTORY_MAX).forEach((ev) => {
+        if (ev && typeof ev === "object") {
+          lifeRecentEvents.push({
+            icon: String(ev.icon || "✨").slice(0, 8),
+            title: String(ev.title || "").slice(0, 120),
+            detail: String(ev.detail || "").slice(0, 400)
+          });
+        }
+      });
+    }
+    if (Array.isArray(data.chat)) {
+      lifeChatHistory.length = 0;
+      data.chat.slice(-LIFE_CHAT_HISTORY_MAX).forEach((m) => {
+        if (m && typeof m === "object" && typeof m.line === "string") {
+          lifeChatHistory.push({
+            name: String(m.name || "NPC").slice(0, 40),
+            img: typeof m.img === "string" ? m.img.slice(0, 200) : "",
+            mine: !!m.mine,
+            line: m.line.slice(0, 500)
+          });
+        }
+      });
+      renderNpcChatHistory();
+    }
+    if (typeof renderLifeRecentEvents === "function") renderLifeRecentEvents();
+  }
   // ==== NPCソロモード（人生バグってます。のみ。ドクダミすごろく側は対象外） ====
   // 選択したNPCは localStorage の dokudamiNpcIds で index -> life へ引き継ぐ。
   // NPCが先にゴールしてもプレイヤーのサイコロは止めない（12/9の部屋バグ再発防止）。
@@ -1282,31 +1413,50 @@
     const modalBtn = $("modalRollButton");
     if (modalBtn) modalBtn.disabled = disabled;
   }
+  function npcChatRowEl(entry) {
+    const row = document.createElement("div");
+    row.className = "chat-row npc-chat-row" + (entry.mine ? " mine" : "");
+    const head = document.createElement("span");
+    head.className = "chat-name npc-chat-name";
+    if (!entry.mine && entry.img && window.NpcSolo && window.NpcSolo.npcImgUrl) {
+      const face = document.createElement("img");
+      face.className = "npc-chat-face";
+      face.src = window.NpcSolo.npcImgUrl(entry.img);
+      face.alt = "";
+      head.appendChild(face);
+    }
+    head.appendChild(document.createTextNode(entry.mine ? playerName() : (entry.name || "NPC")));
+    const text = document.createElement("span");
+    text.className = "chat-body";
+    text.textContent = entry.line;
+    row.appendChild(head);
+    row.appendChild(text);
+    return row;
+  }
+  function renderNpcChatHistory() {
+    const log = $("npcChatLog");
+    if (!log) return;
+    log.innerHTML = "";
+    lifeChatHistory.slice(-LIFE_CHAT_HISTORY_MAX).forEach((entry) => log.appendChild(npcChatRowEl(entry)));
+    log.scrollTop = log.scrollHeight;
+  }
   function npcChatSay(npc, line, opts) {
     const o = opts || {};
+    const entry = {
+      name: o.mine ? playerName() : (npc ? npc.name : "NPC"),
+      img: (!o.mine && npc && npc.img) ? npc.img : "",
+      mine: !!o.mine,
+      line: String(line == null ? "" : line)
+    };
+    lifeChatHistory.push(entry);
+    while (lifeChatHistory.length > LIFE_CHAT_HISTORY_MAX) lifeChatHistory.shift();
     const log = $("npcChatLog");
     if (log) {
-      const row = document.createElement("div");
-      row.className = "chat-row npc-chat-row" + (o.mine ? " mine" : "");
-      const head = document.createElement("span");
-      head.className = "chat-name npc-chat-name";
-      if (!o.mine && npc && npc.img) {
-        const face = document.createElement("img");
-        face.className = "npc-chat-face";
-        face.src = window.NpcSolo.npcImgUrl(npc.img);
-        face.alt = "";
-        head.appendChild(face);
-      }
-      head.appendChild(document.createTextNode(o.mine ? playerName() : (npc ? npc.name : "NPC")));
-      const text = document.createElement("span");
-      text.className = "chat-body";
-      text.textContent = line;
-      row.appendChild(head);
-      row.appendChild(text);
-      log.appendChild(row);
-      while (log.children.length > 60) log.removeChild(log.firstChild);
+      log.appendChild(npcChatRowEl(entry));
+      while (log.children.length > LIFE_CHAT_HISTORY_MAX) log.removeChild(log.firstChild);
       log.scrollTop = log.scrollHeight;
     }
+    saveLifeHistory();
     if (!o.noToast && !o.mine) npcShowToast(npc, line);
   }
   function npcShowToast(npc, line) {
@@ -2383,12 +2533,12 @@
   function setLifeActionsEmpty(){const box=$("lifeMissionActions");if(box)box.innerHTML="";}
   function showLifeClose(show){const b=$("closeLifeMission");if(b)b.style.display=show?"":"none";}
   function hideLifeModalDice(){const st=$("lifeModalDiceStage");if(st)st.hidden=true;}
-  const lifeRecentEvents = [];
   let recentLogExpanded = false;
   function pushLifeRecentEvent(icon, title, detail) {
     lifeRecentEvents.unshift({ icon: icon || "✨", title: title || "", detail: detail || "" });
-    if (lifeRecentEvents.length > 6) lifeRecentEvents.length = 6;
+    if (lifeRecentEvents.length > LIFE_RECENT_HISTORY_MAX) lifeRecentEvents.length = LIFE_RECENT_HISTORY_MAX;
     renderLifeRecentEvents();
+    saveLifeHistory();
   }
   function renderLifeRecentEvents() {
     const list = $("lifeRecentLog");
@@ -2441,7 +2591,16 @@
     if(lifeModalMode==="choice"||lifeModalMode==="dice")return;
     if(lifeModal)lifeModal.hidden=true;
     hideLifeModalDice();
-    if(lifeModalMode==="again"){
+    // 建物が解放されていたら、イベントモーダルの後に解放モーダルを出してから手番を終える
+    if(unlockModalQueue.length&&!roomActive()){
+      const mode=lifeModalMode;
+      showNextUnlockModal(()=>finishCloseLifeMission(mode));
+      return;
+    }
+    finishCloseLifeMission(lifeModalMode);
+  }
+  function finishCloseLifeMission(mode) {
+    if(mode==="again"){
       // 「もう1回振る」マスでは手番は終わらないので move は送らず、ボタンを戻すだけ
       lifeModalMode="info";
       syncLifeRollButtons(life.position>=lifeLast());
@@ -2901,6 +3060,7 @@
     updateLife();
     renderTownModal();
     const msg=`「${item.icon} ${item.name}」を手に入れた！`+(isB?"マップに建物が建ったよ✨":"図鑑に登録されたよ✨");
+    pushLifeRecentEvent(item.icon, isB ? "建物を建てた" : "お宝を手に入れた", item.name + "（" + fmtNum(item.cost) + "G）");
     if($("lifeGuideText"))$("lifeGuideText").textContent=msg;
     if($("lifeTurnStatus"))$("lifeTurnStatus").textContent=msg;
     if(isB){
@@ -3320,7 +3480,7 @@
     if(life.busy)return;
     lastLifeRollSummary="";
     if(randomBoardEnabled())newRandomBoard(lifeBoardSize());
-    life.position=0;life.rolls=0;life.skip=false;life.treasures=[];life.buildings=[];life.unlockedBuildings=[];life.land=0;life.job=null;life.stocks=0;life.insured=false;setStockPrice(500);lifeRecentEvents.length=0;life.stats={g:LIFE_STATS0.g,happy:LIFE_STATS0.happy,skill:LIFE_STATS0.skill,luck:LIFE_STATS0.luck};updateLife();
+    life.position=0;life.rolls=0;life.skip=false;life.treasures=[];life.buildings=[];life.unlockedBuildings=[];life.land=0;life.job=null;life.stocks=0;life.insured=false;setStockPrice(500);clearLifeHistory();life.stats={g:LIFE_STATS0.g,happy:LIFE_STATS0.happy,skill:LIFE_STATS0.skill,luck:LIFE_STATS0.luck};updateLife();
     const d=$("lifeDice");if(d)d.style.transform=diceTransforms[0];
     if($("lifeEventTitle"))$("lifeEventTitle").textContent="新しい人生のスタート！";
     if($("lifeEventText"))$("lifeEventText").textContent="サイコロを振って、いろんなイベントに出会おう。";
@@ -3366,6 +3526,7 @@
       try{localStorage.setItem("dokudamiLifeSize",String(size));}catch(e){}
       if(randomBoardEnabled())newRandomBoard(size);
       life.position=0;life.rolls=0;life.skip=false;life.treasures=[];life.buildings=[];life.unlockedBuildings=[];life.land=0;life.job=null;life.stocks=0;life.insured=false;setStockPrice(500);life.stats={g:LIFE_STATS0.g,happy:LIFE_STATS0.happy,skill:LIFE_STATS0.skill,luck:LIFE_STATS0.luck};
+      clearLifeHistory();
       if(npcGame.active)npcResetAll();
       updateLife();
       setLifeEvent("新しい人生のスタート！","サイコロを振って、いろんなイベントに出会おう。");
@@ -3561,6 +3722,16 @@
       let hasNpcIds=false;
       try{hasNpcIds=(JSON.parse(localStorage.getItem("dokudamiNpcIds")||"[]")||[]).length>0;}catch(e){}
       if(!hasNpcIds&&randomBoardEnabled())newRandomBoard(lifeBoardSize());
+    }
+  }
+  if($("lifeBoard")&&!hasRoomLink){
+    let inRoomSession=false;
+    try{inRoomSession=!!(window.DokudamiRoom&&window.DokudamiRoom.getSession&&window.DokudamiRoom.getSession("life"));}catch(e){}
+    if(!inRoomSession){
+      let npcFreshFlag=false;
+      try{npcFreshFlag=localStorage.getItem("dokudamiNpcFresh")==="1";}catch(e){}
+      if(soloFreshPending||npcFreshFlag)clearLifeHistory();
+      else restoreLifeHistory();
     }
   }
   npcInitLife();

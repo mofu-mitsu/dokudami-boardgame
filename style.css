@@ -808,3 +808,15 @@ html,body,button,a,input,textarea,select,label,.board-cell{touch-action:manipula
 }
 .town-confirm-backdrop{z-index:30}
 .town-confirm-modal .primary-button{margin-top:14px}
+
+/* 建物解放モーダル・とりの丘ポータル動線（2026-12-15） */
+.unlock-building-backdrop{z-index:30}
+.unlock-building-modal .primary-button{margin-top:14px}
+.unlock-building-modal .primary-button:disabled{opacity:.55;cursor:not-allowed}
+.unlock-building-icon{font-size:2.6rem;line-height:1.2;margin:2px 0 4px}
+.unlock-building-meta{margin:12px 0 2px;padding:10px 12px;border:1px dashed var(--line);border-radius:12px;background:#fff9fc;font-size:.86rem;font-weight:700;color:#70435a;line-height:1.7}
+.unlock-building-note{margin:10px 0 0;font-size:.78rem;color:var(--muted)}
+.title-portal-btn{display:inline-block;width:auto;margin:10px 0 0 8px;padding:10px 22px;text-decoration:none}
+.npc-portal-row{margin:-4px 0 10px}
+.npc-portal-link{font-size:.8rem;font-weight:800;color:#8e496b;text-decoration:none;border-bottom:1px dashed #d8a9bf;padding-bottom:1px}
+.npc-portal-link:hover{color:#70435a}
