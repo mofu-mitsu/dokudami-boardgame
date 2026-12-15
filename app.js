@@ -2424,7 +2424,7 @@
         let time="";
         if(m.at){
           const dt=new Date(m.at);
-          if(!isNaN(dt))time=" "+("0"+dt.getHours()).slice(-2)+":"+("0"+dt.getMinutes()).slice(-2);
+          if(!isNaN(dt))time=" "+(dt.getMonth()+1)+"/"+dt.getDate()+" "+("0"+dt.getHours()).slice(-2)+":"+("0"+dt.getMinutes()).slice(-2);
         }
         head.textContent=(m.name||"あなた")+time;
         const text=document.createElement("span");
@@ -2458,8 +2458,10 @@
     const src=$("chatLog");
     if(!src||typeof MutationObserver!=="function")return;
     missionChatMirrorBound=true;
-    new MutationObserver(()=>{const m=$("missionChatModal");if(m&&!m.hidden)mirrorMissionChatLog();})
-      .observe(src,{childList:true,subtree:true,characterData:true});
+    new MutationObserver(()=>{
+      const m=$("missionChatModal");if(m&&!m.hidden)mirrorMissionChatLog();
+      const h=$("memoHistoryModal");if(h&&!h.hidden)renderMemoHistory();
+    }).observe(src,{childList:true,subtree:true,characterData:true});
   }
   function openMissionChatModal() {
     const modal=$("missionChatModal");
@@ -2488,6 +2490,47 @@
   }
   function closeMissionChatModal() {
     const modal=$("missionChatModal");
+    if(modal)modal.hidden=true;
+  }
+  // ひと言メモ履歴：ソロはローカルログ全件（古い順）、部屋は下部chatLogをミラー
+  function renderMemoHistory() {
+    const dst=$("memoHistoryLog");
+    if(!dst)return;
+    const inRoom=missionChatIsRoom();
+    const eyebrow=$("memoHistoryEyebrow");
+    if(eyebrow)eyebrow.textContent=inRoom?"ROOM CHAT":"SOLO MEMO";
+    const heading=$("memoHistoryTitle");
+    if(heading)heading.textContent=inRoom?"💬 チャット履歴":"✏️ ひと言メモ履歴";
+    const lead=$("memoHistoryLead");
+    if(!inRoom){
+      const count=loadSoloChatLog().length;
+      if(lead)lead.textContent=count?`これまでのひと言メモ ${count}件（古い順）`:"";
+      renderSoloMissionChatLog(dst);
+      return;
+    }
+    if(lead)lead.textContent="部屋のみんなのチャット履歴だよ（古い順）";
+    const src=$("chatLog");
+    dst.innerHTML=src?src.innerHTML:"";
+    if(!dst.children||!dst.children.length){
+      const row=document.createElement("div");
+      row.className="chat-row mission-chat-empty";
+      row.textContent="まだメッセージはないよ";
+      dst.appendChild(row);
+    }
+    dst.scrollTop=dst.scrollHeight;
+  }
+  function openMemoHistoryModal() {
+    const modal=$("memoHistoryModal");
+    if(!modal)return;
+    bindMissionChatMirror();
+    renderMemoHistory();
+    modal.hidden=false;
+    // 表示後に最新（最下部）へスクロール
+    const dst=$("memoHistoryLog");
+    if(dst)dst.scrollTop=dst.scrollHeight;
+  }
+  function closeMemoHistoryModal() {
+    const modal=$("memoHistoryModal");
     if(modal)modal.hidden=true;
   }
   function postMissionChat() {
@@ -2703,6 +2746,10 @@
   if($("missionChatInput"))$("missionChatInput").addEventListener("keydown",(e)=>{
     if(e.key==="Enter"&&(e.ctrlKey||e.metaKey)){e.preventDefault();postMissionChat();}
   });
+  if($("memoHistoryBtn"))$("memoHistoryBtn").addEventListener("click",openMemoHistoryModal);
+  if($("closeMemoHistory"))$("closeMemoHistory").addEventListener("click",closeMemoHistoryModal);
+  if($("memoHistoryCloseBtn"))$("memoHistoryCloseBtn").addEventListener("click",closeMemoHistoryModal);
+  if($("memoHistoryModal"))$("memoHistoryModal").addEventListener("click",(e)=>{if(e.target===$("memoHistoryModal"))closeMemoHistoryModal();});
   if($("closeMission"))$("closeMission").addEventListener("click",closeMissionModal);
   if(missionModal)missionModal.addEventListener("click",(e)=>{if(e.target===missionModal)closeMissionModal();});
   if(uraMode&&$("jobBoard")){

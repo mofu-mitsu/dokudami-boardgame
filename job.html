@@ -57,6 +57,7 @@
         <div id="eventActions"></div>
       </section>
       <section class="mini-status"><span>現在地</span><strong id="positionText">START / 0</strong><span class="mini-progress"><i id="progressBar"></i></span></section>
+      <button class="ghost-button memo-history-open-btn" id="memoHistoryBtn" type="button">✏️ ひと言メモ履歴</button>
       <section class="save-card room-card" id="roomCard" hidden>
         <p class="eyebrow"><i class="fa-solid fa-users" aria-hidden="true"></i> ROOM PLAY</p>
         <h2>部屋で一緒に遊ぶ</h2>
@@ -124,6 +125,16 @@
       </div>
       <p class="mission-chat-status" id="missionChatStatus" aria-live="polite"></p>
       <button class="ghost-button" id="missionChatBackBtn" type="button">ミッションに戻る</button>
+    </section>
+  </div>
+  <div class="modal-backdrop memo-history-backdrop" id="memoHistoryModal" hidden>
+    <section class="roulette-modal memo-history-modal" role="dialog" aria-modal="true" aria-labelledby="memoHistoryTitle">
+      <button class="modal-close" id="closeMemoHistory" type="button" aria-label="閉じる">×</button>
+      <p class="eyebrow" id="memoHistoryEyebrow">SOLO MEMO</p>
+      <h2 id="memoHistoryTitle">✏️ ひと言メモ履歴</h2>
+      <p id="memoHistoryLead"></p>
+      <div class="chat-log memo-history-log" id="memoHistoryLog" aria-live="polite"></div>
+      <button class="ghost-button" id="memoHistoryCloseBtn" type="button">閉じる</button>
     </section>
   </div>
   <div class="modal-backdrop" id="resultModal" hidden>

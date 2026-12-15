@@ -448,4 +448,22 @@ const appSrc = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
   console.log("ok - mission modal chat post");
 }
 
+// ---------- ひと言メモ履歴（静的確認） ----------
+{
+  const jobSrc = fs.readFileSync(new URL("../job.html", import.meta.url), "utf8");
+  const cssSrc = fs.readFileSync(new URL("../style.css", import.meta.url), "utf8");
+  for (const id of ["memoHistoryBtn", "memoHistoryModal", "memoHistoryLog", "closeMemoHistory", "memoHistoryCloseBtn"]) {
+    assert.ok(jobSrc.includes(`id="${id}"`), "job.htmlに" + id);
+  }
+  assert.ok(jobSrc.includes("✏️ ひと言メモ履歴"), "履歴ボタン文言");
+  assert.ok(jobSrc.includes('id="memoHistoryModal" hidden'), "履歴モーダル初期は非表示");
+  assert.ok(appSrc.includes("openMemoHistoryModal"), "ボタンで履歴モーダルを開く");
+  assert.ok(appSrc.includes("renderMemoHistory"), "履歴を描画");
+  assert.ok(appSrc.includes("まだメモはないよ"), "空のときの表示");
+  assert.ok(appSrc.includes("💬 チャット履歴"), "部屋対戦中はチャット履歴表示");
+  assert.ok(cssSrc.includes(".memo-history-log{max-height:min(60dvh,520px);overflow-y:auto"), "履歴ログはスクロール付き");
+  assert.ok(cssSrc.includes(".memo-history-modal{text-align:left;max-height:min(92dvh,92vh);overflow-y:auto}"), "履歴モーダルもスクロール可能");
+  console.log("ok - memo history modal");
+}
+
 console.log("\ndom smoke passed");

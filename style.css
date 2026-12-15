@@ -851,6 +851,13 @@ html,body,button,a,input,textarea,select,label,.board-cell{touch-action:manipula
 .mission-chat-row .primary-button{width:auto;flex:none}
 .mission-chat-status{min-height:1.2em;margin:7px 0 0!important;font-size:.76rem!important;font-weight:700;color:var(--green)!important}
 .mission-chat-status.is-error{color:#b14e5c!important}
+/* ひと言メモ履歴（2026-12-15） */
+.memo-history-open-btn{margin-top:0}
+.memo-history-backdrop{z-index:20}
+.memo-history-modal{text-align:left;max-height:min(92dvh,92vh);overflow-y:auto}
+.memo-history-modal h2,.memo-history-modal .eyebrow{text-align:center}
+.memo-history-modal #memoHistoryLead{text-align:center;margin:0 0 12px}
+.memo-history-log{max-height:min(60dvh,520px);overflow-y:auto;margin-bottom:12px}
 /* ルーレット: 当たり/ハズレ表示＋固定針 */
 .roulette-wrap{position:relative;width:175px;margin:26px auto 22px}
 .roulette-pointer{position:absolute;top:-20px;left:50%;transform:translateX(-50%);z-index:2;font-size:1.3rem;color:#b14e5c;text-shadow:0 1px 0 #fff}
