@@ -1722,6 +1722,7 @@
         speechKind = "overtake";
       }
       const line = npcSpeech(npc, speechKind);
+      npcChatSay(npc, detail, { noToast: true });
       pushLifeRecentEvent(space ? (space.icon || "✨") : "🏁", npc.name + "：" + (space ? space.name : "GOAL"), detail + "「" + line + "」");
       if ($("lifeTurnStatus")) $("lifeTurnStatus").textContent = npc.name + "：" + detail;
       if ($("lifeGuideText")) $("lifeGuideText").textContent = npc.name + "「" + line + "」";
