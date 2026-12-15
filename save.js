@@ -312,7 +312,9 @@
   "use strict";
 
   var ROOM_KEY_PREFIX = "dokudamiRoom:";
-  var session = null; // {room_code, join_code, player_index, mode, invite_token?}
+  var session = null; // {room_code, join_code, player_index, mode, name?, invite_token?}
+  var joinInFlight = {};  // room_code -> 実行中の join Promise（連打で join_room を複数送らない）
+  var createInFlight = null; // 実行中の create Promise（連打ガード）
   var room = null;    // 最後に取得した {mode, players, turn_index, you_index}
   var pollTimer = null;
   var extraCb = null;      // startPolling(cb) の cb
@@ -414,7 +416,25 @@
       });
   }
 
+  // 同じ部屋の既存セッション（メモリ内 or localStorage）を探す。
+  // あれば join_room を送り直さず同一人物として復帰する（連打・再入室での重複登録防止）。
+  // ※サーバー(GAS)側で同名プレイヤーを同一人物と判定する処理は別途GAS変更が必要。
+  function findExistingSession(roomCode) {
+    if (session && session.room_code === roomCode && session.join_code) return session;
+    var found = null;
+    ["life", "job"].forEach(function (m) {
+      if (found) return;
+      var sv = loadSession(m);
+      if (sv && sv.room_code === roomCode && sv.join_code) {
+        if (!sv.mode) sv.mode = m;
+        found = sv;
+      }
+    });
+    return found;
+  }
+
   function create(name, password, modeOpt, settingsOpt) {
+    if (createInFlight) return createInFlight;
     name = (name || "").trim();
     if (!name) return Promise.reject(new Error("名前を入れてね"));
     if (!password) return Promise.reject(new Error("合言葉を決めてね"));
@@ -429,12 +449,12 @@
       if (settingsOpt.end_rule) body.end_rule = settingsOpt.end_rule;
       if (settingsOpt.board_size) body.board_size = Number(settingsOpt.board_size) || 40;
     }
-    return post(body)
+    createInFlight = post(body)
       .then(function (d) {
         if (!d || !d.ok) throw new Error("部屋を作れなかったよ");
         session = {
           room_code: d.room_code, join_code: d.join_code,
-          player_index: d.player_index, mode: mode, invite_token: d.invite_token,
+          player_index: d.player_index, mode: mode, name: name, invite_token: d.invite_token,
           settings: d.settings || null
         };
         storeSession();
@@ -443,6 +463,9 @@
           return state;
         });
       });
+    var clearCreate = function () { createInFlight = null; };
+    createInFlight.then(clearCreate, clearCreate);
+    return createInFlight;
   }
 
   function join(roomCode, name, opts) {
@@ -451,6 +474,38 @@
     name = (name || "").trim();
     if (!roomCode) return Promise.reject(new Error("部屋コードを入れてね"));
     if (!name) return Promise.reject(new Error("名前を入れてね"));
+    // 連打ガード: 同じ部屋への join が進行中なら同じ Promise を返す
+    if (joinInFlight[roomCode]) return joinInFlight[roomCode];
+    var promise = joinOnce(roomCode, name, opts);
+    joinInFlight[roomCode] = promise;
+    var clearJoin = function () { delete joinInFlight[roomCode]; };
+    promise.then(clearJoin, clearJoin);
+    return promise;
+  }
+
+  function joinOnce(roomCode, name, opts) {
+    // 既に同じ部屋のセッションがあれば同一人物として復帰し、join_room は送らない
+    var existing = findExistingSession(roomCode);
+    if (existing) {
+      session = existing;
+      if (!session.name) session.name = name;
+      return fetchState().then(function (state) {
+        startPolling();
+        return state;
+      }).catch(function (e) {
+        // セッションが無効（部屋が消えた等）なら破棄して新規参加に切り替える。
+        // 通信エラーでは切り替えない（重複登録を避けるため、そのまま失敗させる）
+        if (e && /auth|room not found/.test(e.message || "")) {
+          clearSession();
+          return joinFresh(roomCode, name, opts);
+        }
+        throw e;
+      });
+    }
+    return joinFresh(roomCode, name, opts);
+  }
+
+  function joinFresh(roomCode, name, opts) {
     // モードは参加リクエストには要らない。分からない場合（タイトルページから等）は
     // null のまま参加し、直後の fetchState でサーバーが返す部屋のモードに確定させる
     var mode = opts.mode || pageMode() || null;
@@ -464,7 +519,7 @@
       }
       session = {
         room_code: roomCode, join_code: d.join_code,
-        player_index: d.player_index, mode: mode,
+        player_index: d.player_index, mode: mode, name: name,
         invite_token: opts.inviteToken || null
       };
       storeSession();
@@ -804,6 +859,15 @@
     renderChat();
   }
 
+  // 入室/作成ボタンの連打防止: 処理が終わるまでボタンを disabled にする
+  function withBusyButtons(btns, promise) {
+    var list = btns.filter(function (b) { return !!b; });
+    list.forEach(function (b) { b.disabled = true; });
+    var done = function () { list.forEach(function (b) { b.disabled = false; }); };
+    promise.then(done, done);
+    return promise;
+  }
+
   function bindRoomUI() {
     var mode = pageMode();
     if (!mode || !document.getElementById("roomCard")) return;
@@ -819,8 +883,10 @@
     var savedUser = window.DokudamiSave && window.DokudamiSave.getUser();
 
     if (createBtn) createBtn.addEventListener("click", function () {
+      if (createBtn.disabled) return;
       setRoomStatus("部屋を作ってるよ……");
-      create(nameInput ? nameInput.value : "", passInput ? passInput.value : "")
+      withBusyButtons([createBtn, joinBtn],
+        create(nameInput ? nameInput.value : "", passInput ? passInput.value : ""))
         .then(function () {
           setRoomStatus("部屋ができたよ！部屋コードと招待URLを一緒に遊ぶ人に送ってね");
           renderPanel();
@@ -828,6 +894,7 @@
         .catch(function (e) { setRoomStatus(e.message || "部屋を作れなかったよ"); });
     });
     if (joinBtn) joinBtn.addEventListener("click", function () {
+      if (joinBtn.disabled) return;
       var code = codeInput ? codeInput.value : "";
       var pw = joinPassInput ? joinPassInput.value : "";
       var opts = {};
@@ -836,7 +903,8 @@
         opts.inviteToken = pendingInvite.invite_token;
       }
       setRoomStatus("部屋を探してるよ……");
-      join(code, nameInput ? nameInput.value : "", opts)
+      withBusyButtons([joinBtn, createBtn],
+        join(code, nameInput ? nameInput.value : "", opts))
         .then(function () {
           setRoomStatus("部屋に入れたよ！");
           renderPanel();
@@ -888,7 +956,18 @@
           .then(function () { setRoomStatus("招待から部屋に入ったよ！"); renderPanel(); })
           .catch(function () { setRoomStatus("招待で入れなかったよ。合言葉で試してみてね"); });
       } else {
-        setRoomStatus("招待が届いてるよ。名前を入れて「部屋に入る」を押してね");
+        // プライベートブラウズ等で登録情報がない場合も、入室フォームが見えるように開く
+        var card = document.getElementById("roomCard");
+        if (card) {
+          card.hidden = false;
+          if (card.scrollIntoView) card.scrollIntoView({ behavior: "smooth", block: "center" });
+        }
+        try {
+          var pn = localStorage.getItem("dokudamiPlayerName");
+          if (pn && nameInput && !nameInput.value) nameInput.value = pn;
+        } catch (e) {}
+        if (nameInput && nameInput.focus) nameInput.focus();
+        setRoomStatus("招待が届いてるよ。名前を入れて「部屋に入る」を押してね（1回だけ押してね）");
       }
       return;
     }
@@ -1000,9 +1079,11 @@
     }
 
     if (createBtn) createBtn.addEventListener("click", function () {
+      if (createBtn.disabled) return;
       setRoomStatus("部屋を作ってるよ……");
-      create(nameInput ? nameInput.value : "", passInput ? passInput.value : "", selMode,
-        { goal_rule: selGoal, end_rule: selEnd, board_size: selBoard })
+      withBusyButtons([createBtn, joinBtn],
+        create(nameInput ? nameInput.value : "", passInput ? passInput.value : "", selMode,
+          { goal_rule: selGoal, end_rule: selEnd, board_size: selBoard }))
         .then(function (state) {
           setRoomStatus("部屋ができたよ！ゲームページへ移動するね");
           goRoom(state);
@@ -1010,6 +1091,7 @@
         .catch(function (e) { setRoomStatus(e.message || "部屋を作れなかったよ"); });
     });
     if (joinBtn) joinBtn.addEventListener("click", function () {
+      if (joinBtn.disabled) return;
       var code = codeInput ? codeInput.value : "";
       var pw = joinPassInput ? joinPassInput.value : "";
       var opts = {};
@@ -1020,7 +1102,8 @@
       // モードは opts に入れない。参加後の状態取得でサーバーが部屋のモードを返すので、
       // 選んだモードと部屋の実モードが食い違っても正しいページへ移動できる
       setRoomStatus("部屋を探してるよ……");
-      join(code, nameInput ? nameInput.value : "", opts)
+      withBusyButtons([joinBtn, createBtn],
+        join(code, nameInput ? nameInput.value : "", opts))
         .then(function (state) {
           setRoomStatus("部屋に入れたよ！ゲームページへ移動するね");
           goRoom(state);
