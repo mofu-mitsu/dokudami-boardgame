@@ -839,10 +839,14 @@ html,body,button,a,input,textarea,select,label,.board-cell{touch-action:manipula
 .room-leave-modal .primary-button{margin-top:14px}
 
 /* ミッションモーダルからチャット投稿（2026-12-15） */
-.mission-chat-box{margin:0 0 14px;padding:12px;border:1px dashed var(--line);border-radius:15px;background:#fff8fb88;text-align:left}
-.job-page .mission-chat-box{background:#f5faf288}
-.mission-chat-box[hidden]{display:none}
-.mission-chat-label{margin:0!important;font-size:.78rem!important;font-weight:800;color:var(--green-dark)!important}
+.mission-chat-open-btn{margin:0 0 14px}
+.mission-chat-open-btn[hidden]{display:none}
+.mission-chat-backdrop{z-index:20}
+.mission-chat-modal{text-align:left;max-height:min(92dvh,92vh);overflow-y:auto}
+.mission-chat-modal h2,.mission-chat-modal .eyebrow{text-align:center}
+.mission-chat-modal #missionChatLead{text-align:center;margin:0 0 12px}
+.mission-chat-log{max-height:min(40dvh,320px);margin-bottom:12px}
+.mission-chat-empty{color:var(--muted);font-size:.82rem;justify-content:center}
 .mission-chat-row{margin-top:8px}
 .mission-chat-row .primary-button{width:auto;flex:none}
 .mission-chat-status{min-height:1.2em;margin:7px 0 0!important;font-size:.76rem!important;font-weight:700;color:var(--green)!important}

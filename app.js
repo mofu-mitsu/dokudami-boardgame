@@ -2381,16 +2381,53 @@
   }
   function setupMissionChat(title) {
     missionChatTitle=String(title||"").trim();
-    const box=$("missionChatBox");
-    if(!box)return;
+    closeMissionChatModal();
+    const openBtn=$("missionChatOpenBtn");
+    if(!openBtn)return;
     const canPost=roomActive()&&window.DokudamiRoom&&typeof window.DokudamiRoom.sendChat==="function";
-    box.hidden=!canPost;
+    openBtn.hidden=!canPost;
+  }
+  // チャットモーダルのログは下部chatLogをミラーする（ポーリング描画に追随）
+  function mirrorMissionChatLog() {
+    const src=$("chatLog"),dst=$("missionChatLog");
+    if(!dst)return;
+    dst.innerHTML=src?src.innerHTML:"";
+    if(!dst.children||!dst.children.length){
+      const row=document.createElement("div");
+      row.className="chat-row mission-chat-empty";
+      row.textContent="まだメッセージはないよ";
+      dst.appendChild(row);
+    }
+    dst.scrollTop=dst.scrollHeight;
+  }
+  let missionChatMirrorBound=false;
+  function bindMissionChatMirror() {
+    if(missionChatMirrorBound)return;
+    const src=$("chatLog");
+    if(!src||typeof MutationObserver!=="function")return;
+    missionChatMirrorBound=true;
+    new MutationObserver(()=>{const m=$("missionChatModal");if(m&&!m.hidden)mirrorMissionChatLog();})
+      .observe(src,{childList:true,subtree:true,characterData:true});
+  }
+  function openMissionChatModal() {
+    const modal=$("missionChatModal");
+    if(!modal)return;
+    bindMissionChatMirror();
+    const lead=$("missionChatLead");
+    if(lead)lead.textContent=missionChatTitle?`「${missionChatTitle}」のひと言をみんなのチャットに投稿できるよ`:"みんなのチャットに投稿できるよ";
     const input=$("missionChatInput");
     if(input){input.value="";input.placeholder=missionChatPlaceholder(missionChatTitle);input.disabled=false;}
     const btn=$("missionChatSendBtn");
     if(btn){btn.disabled=false;btn.innerHTML='<i class="fa-solid fa-paper-plane" aria-hidden="true"></i> 投稿';}
     const status=$("missionChatStatus");
     if(status){status.textContent="";status.classList.remove("is-error");}
+    mirrorMissionChatLog();
+    modal.hidden=false;
+    if(input&&typeof input.focus==="function")input.focus();
+  }
+  function closeMissionChatModal() {
+    const modal=$("missionChatModal");
+    if(modal)modal.hidden=true;
   }
   function postMissionChat() {
     if(missionChatSending)return;
@@ -2408,6 +2445,7 @@
     if(status){status.textContent="";status.classList.remove("is-error");}
     window.DokudamiRoom.sendChat(body).then(()=>{
       input.value="";
+      mirrorMissionChatLog();
       if(status){status.textContent="投稿したよ ✓";status.classList.remove("is-error");}
     }).catch(()=>{
       if(status){status.textContent="投稿できなかった…もう一度試してね";status.classList.add("is-error");}
@@ -2554,6 +2592,10 @@
   });
   if($("closeRoulette"))$("closeRoulette").addEventListener("click",()=>{roulette.hidden=true;if(job.position<jobLast()&&rollButton)rollButton.disabled=false;endJobRoomTurn();refreshRoomGate();});
   if(roulette)roulette.addEventListener("click",(e)=>{if(e.target===roulette){roulette.hidden=true;if(job.position<jobLast()&&rollButton)rollButton.disabled=false;endJobRoomTurn();refreshRoomGate();}});
+  if($("missionChatOpenBtn"))$("missionChatOpenBtn").addEventListener("click",openMissionChatModal);
+  if($("closeMissionChat"))$("closeMissionChat").addEventListener("click",closeMissionChatModal);
+  if($("missionChatBackBtn"))$("missionChatBackBtn").addEventListener("click",closeMissionChatModal);
+  if($("missionChatModal"))$("missionChatModal").addEventListener("click",(e)=>{if(e.target===$("missionChatModal"))closeMissionChatModal();});
   if($("missionChatSendBtn"))$("missionChatSendBtn").addEventListener("click",postMissionChat);
   if($("missionChatInput"))$("missionChatInput").addEventListener("keydown",(e)=>{
     if(e.key==="Enter"&&(e.ctrlKey||e.metaKey)){e.preventDefault();postMissionChat();}

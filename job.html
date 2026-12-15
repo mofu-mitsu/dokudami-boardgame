@@ -100,15 +100,23 @@
       <h2 id="missionTitle">ミッション</h2>
       <p id="missionText"></p>
       <div id="missionActions"></div>
-      <div class="mission-chat-box" id="missionChatBox" hidden>
-        <p class="mission-chat-label"><i class="fa-solid fa-comments" aria-hidden="true"></i> ひと言をチャットに投稿</p>
-        <div class="save-row chat-compose-row mission-chat-row">
-          <textarea id="missionChatInput" rows="2" placeholder="ひと言を投稿" maxlength="280"></textarea>
-          <button class="primary-button" id="missionChatSendBtn" type="button"><i class="fa-solid fa-paper-plane" aria-hidden="true"></i> 投稿</button>
-        </div>
-        <p class="mission-chat-status" id="missionChatStatus" aria-live="polite"></p>
-      </div>
+      <button class="ghost-button mission-chat-open-btn" id="missionChatOpenBtn" type="button" hidden><i class="fa-solid fa-comments" aria-hidden="true"></i> チャットに投稿</button>
       <button class="primary-button" id="closeMission" type="button">すすむ</button>
+    </section>
+  </div>
+  <div class="modal-backdrop mission-chat-backdrop" id="missionChatModal" hidden>
+    <section class="roulette-modal mission-chat-modal" role="dialog" aria-modal="true" aria-labelledby="missionChatModalTitle">
+      <button class="modal-close" id="closeMissionChat" type="button" aria-label="閉じる">×</button>
+      <p class="eyebrow">ROOM CHAT</p>
+      <h2 id="missionChatModalTitle">チャットに投稿</h2>
+      <p id="missionChatLead"></p>
+      <div class="chat-log mission-chat-log" id="missionChatLog" aria-live="polite"></div>
+      <div class="save-row chat-compose-row mission-chat-row">
+        <textarea id="missionChatInput" rows="2" placeholder="ひと言を投稿" maxlength="280"></textarea>
+        <button class="primary-button" id="missionChatSendBtn" type="button"><i class="fa-solid fa-paper-plane" aria-hidden="true"></i> 投稿</button>
+      </div>
+      <p class="mission-chat-status" id="missionChatStatus" aria-live="polite"></p>
+      <button class="ghost-button" id="missionChatBackBtn" type="button">ミッションに戻る</button>
     </section>
   </div>
   <div class="modal-backdrop" id="resultModal" hidden>
