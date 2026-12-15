@@ -4345,6 +4345,20 @@
         <button class="primary-button" id="rulesOkBtn" type="button">わかった！</button>
       </section>`;
     document.body.appendChild(backdrop);
+    if(currentPlayMode()==="job"){
+      const body=backdrop.querySelector(".rules-body");
+      if(body)body.innerHTML=`
+          <h3>🏁 ゴール</h3>
+          <p>全23マスの就活すごろく風。サイコロを振って出た目の数だけ進み、GOALを目指すよ。ゴールのルールは「行き過ぎてもOK」と「ぴったり止まる」から選べる（初期設定は行き過ぎてもOK）。</p>
+          <h3>🎲 進み方</h3>
+          <p>自分のターンに「サイコロを振る」を押すだけ。止まったマスでミッションが出たら、内容を読んで「すすむ」を押してね。進む・戻る・1回休みなどの効果は自動で反映されるよ。</p>
+          <h3>🌼 相談ルーレット</h3>
+          <p>「相談ボーナス」などのマスでは運命の相談ルーレットが回せる。結果しだいで進んだり、ストレスがたまって戻されたりするよ。</p>
+          <h3>👥 部屋で一緒に遊ぶ</h3>
+          <p>タイトルで「部屋で一緒に遊ぶ」から部屋を作ると招待URLが出るので、それを送れば相手は名前を入れて参加できる。順番にサイコロを振って、全員ゴールか最初のゴールかは部屋を作る時の設定しだい。部屋チャットでひと言も送れるよ。</p>
+          <h3>💾 保存</h3>
+          <p>1人プレイの進行は自動で保存されるので、タイトルに戻っても続きから遊べるよ。</p>`;
+    }
     const close=()=>{backdrop.hidden=true;};
     btn.addEventListener("click",()=>{backdrop.hidden=false;});
     const c=backdrop.querySelector("#closeRulesModal");
