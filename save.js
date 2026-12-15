@@ -665,7 +665,9 @@
       wrap.setAttribute("aria-live", "polite");
       document.body.appendChild(wrap);
     }
-    while (wrap.children && wrap.children.length >= 3) {
+    // トーストは1つだけ（最新に切り替え）。ガイド表示中は上書きしない
+    if (wrap.dataset && wrap.dataset.guideUntil && Date.now() < Number(wrap.dataset.guideUntil)) return;
+    while (wrap.children && wrap.children.length) {
       wrap.removeChild(wrap.firstChild);
     }
     var toast = document.createElement("div");
@@ -711,14 +713,18 @@
       chatBaselineReady = true;
       return;
     }
+    var latest = null;
     msgs.forEach(function (m) {
       var key = chatMsgKey(m);
       if (seenChatKeys[key]) return;
       seenChatKeys[key] = true;
       if (mine && m.name === mine) return;
-      var senderIdx = players.findIndex(function (p) { return p && p.name === m.name; });
-      showChatToast(m, senderIdx);
+      latest = m; // 複数同時新着は最新1件だけ通知
     });
+    if (latest) {
+      var senderIdx = players.findIndex(function (p) { return p && p.name === latest.name; });
+      showChatToast(latest, senderIdx);
+    }
   }
 
   function renderChat() {
