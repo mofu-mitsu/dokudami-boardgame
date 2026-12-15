@@ -866,3 +866,6 @@ html,body,button,a,input,textarea,select,label,.board-cell{touch-action:manipula
 .roulette-label-good{left:75%;color:#4e8653}
 .roulette-label-bad{left:25%;color:#b14e5c}
 .roulette-center{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:2rem;background:#fffdf7;border-radius:50%;width:52px;height:52px;display:grid;place-items:center}
+
+/* 「タイトルへ」確認モーダル（トースト z9 より上） */
+.title-back-backdrop{z-index:40}

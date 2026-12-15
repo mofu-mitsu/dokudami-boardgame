@@ -4364,6 +4364,42 @@
       },0);
     }
   });
+  // ==== 「タイトルへ」確認モーダル ====
+  // 誤タップで即遷移しないよう、タイトルへ戻る前に確認する。
+  // パンくずのタイトルリンク（life.html）も同じ対象（class="title-back-link"）。
+  (function bindTitleBackConfirm(){
+    const links=document.querySelectorAll("a.title-back-link");
+    if(!links||!links.length)return;
+    let modal=null;
+    let pendingHref="";
+    function ensureModal(){
+      if(modal)return modal;
+      modal=document.createElement("div");
+      modal.id="titleBackConfirmModal";
+      modal.className="modal-backdrop title-back-backdrop";
+      modal.hidden=true;
+      modal.innerHTML='<div class="roulette-modal title-back-modal" role="dialog" aria-modal="true" aria-labelledby="titleBackTitle"><button class="modal-close" type="button" id="titleBackClose" aria-label="閉じる">×</button><p class="eyebrow">CONFIRM</p><h2 id="titleBackTitle">タイトルに戻る？</h2><p id="titleBackBody"></p><button class="primary-button" type="button" id="titleBackYes">タイトルに戻る</button><button class="ghost-button" type="button" id="titleBackNo">やめる</button></div>';
+      document.body.appendChild(modal);
+      modal.addEventListener("click",(e)=>{if(e.target===modal)modal.hidden=true;});
+      $("titleBackNo").onclick=()=>{modal.hidden=true;};
+      $("titleBackClose").onclick=()=>{modal.hidden=true;};
+      $("titleBackYes").onclick=()=>{modal.hidden=true;if(pendingHref)location.href=pendingHref;};
+      return modal;
+    }
+    links.forEach((link)=>{
+      link.addEventListener("click",(e)=>{
+        // 修飾キー付きクリック（別タブで開く等）は通常のリンク動作に任せる
+        if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;
+        e.preventDefault();
+        pendingHref=link.getAttribute("href")||"";
+        ensureModal();
+        $("titleBackBody").textContent=roomActive()
+          ?"部屋からは退出しないよ。タイトルからまた部屋に戻れるよ。"
+          :"進行は保存されてるから、また続きから遊べるよ。";
+        modal.hidden=false;
+      });
+    });
+  })();
   seedDokudami();
   window.addEventListener("resize",()=>{
     drawRoute($("jobBoard"));

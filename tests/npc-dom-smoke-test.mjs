@@ -466,4 +466,19 @@ const appSrc = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
   console.log("ok - memo history modal");
 }
 
+// ---------- 「タイトルへ」確認モーダル（静的確認） ----------
+{
+  const jobSrc = fs.readFileSync(new URL("../job.html", import.meta.url), "utf8");
+  const lifeSrc = fs.readFileSync(new URL("../life.html", import.meta.url), "utf8");
+  const cssSrc = fs.readFileSync(new URL("../style.css", import.meta.url), "utf8");
+  assert.ok(jobSrc.includes('class="back-link door-link title-back-link" href="job-title.html"'), "job.htmlのタイトルへが確認対象");
+  assert.ok(lifeSrc.includes('class="back-link door-link title-back-link" href="index.html"'), "life.htmlのタイトルへが確認対象");
+  assert.ok(lifeSrc.includes('<a class="title-back-link" href="index.html">人生バグってます。</a>'), "パンくずのタイトルリンクも確認対象");
+  assert.ok(appSrc.includes("bindTitleBackConfirm"), "確認モーダルをバインド");
+  assert.ok(appSrc.includes("タイトルに戻る？"), "確認モーダル文言");
+  assert.ok(appSrc.includes("部屋からは退出しないよ"), "部屋対戦中の注記");
+  assert.ok(cssSrc.includes(".title-back-backdrop{z-index:40}"), "トーストより上のz-index");
+  console.log("ok - title back confirm modal");
+}
+
 console.log("\ndom smoke passed");
