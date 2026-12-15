@@ -429,4 +429,18 @@ const appSrc = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
   console.log("ok - torinooka portal links");
 }
 
+// ---------- ミッションモーダルからチャット投稿（静的確認） ----------
+{
+  const jobSrc = fs.readFileSync(new URL("../job.html", import.meta.url), "utf8");
+  for (const id of ["missionChatBox", "missionChatInput", "missionChatSendBtn", "missionChatStatus"]) {
+    assert.ok(jobSrc.includes(`id="${id}"`), "job.htmlに" + id);
+  }
+  assert.ok(jobSrc.includes('id="missionChatBox" hidden'), "初期は非表示（ソロで出ない）");
+  assert.ok(appSrc.includes("roomActive()&&window.DokudamiRoom"), "部屋対戦中のみ表示");
+  assert.ok(appSrc.includes('missionChatTitle+"："'), "マス名を前置きして投稿");
+  assert.ok(appSrc.includes("window.DokudamiRoom.sendChat(body)"), "下部チャットと同じsendChat経路");
+  assert.ok(appSrc.includes("投稿したよ ✓"), "投稿後表示");
+  console.log("ok - mission modal chat post");
+}
+
 console.log("\ndom smoke passed");

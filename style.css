@@ -837,3 +837,13 @@ html,body,button,a,input,textarea,select,label,.board-cell{touch-action:manipula
 .invite-join-error{color:#b14e5c!important;font-weight:700;margin:10px 0 0!important}
 .room-leave-backdrop{z-index:40}
 .room-leave-modal .primary-button{margin-top:14px}
+
+/* ミッションモーダルからチャット投稿（2026-12-15） */
+.mission-chat-box{margin:0 0 14px;padding:12px;border:1px dashed var(--line);border-radius:15px;background:#fff8fb88;text-align:left}
+.job-page .mission-chat-box{background:#f5faf288}
+.mission-chat-box[hidden]{display:none}
+.mission-chat-label{margin:0!important;font-size:.78rem!important;font-weight:800;color:var(--green-dark)!important}
+.mission-chat-row{margin-top:8px}
+.mission-chat-row .primary-button{width:auto;flex:none}
+.mission-chat-status{min-height:1.2em;margin:7px 0 0!important;font-size:.76rem!important;font-weight:700;color:var(--green)!important}
+.mission-chat-status.is-error{color:#b14e5c!important}
