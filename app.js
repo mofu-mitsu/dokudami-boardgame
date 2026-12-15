@@ -1790,9 +1790,21 @@
     }
   }
   function npcPace(base) {
-    // NPCが多いほど1人あたりの待ち時間を短くして、1周が間延びしないようにする
+    // NPCが多いほど1人あたりの待ち時間を短くして、1周が間延びしないようにする。
+    // ただし移動→セリフを読み切れるよう下限を設ける
     const n = npcGame.npcs.length;
-    return n >= 4 ? Math.round(base * 0.55) : (n === 3 ? Math.round(base * 0.75) : base);
+    const scaled = n >= 4 ? Math.round(base * 0.55) : (n === 3 ? Math.round(base * 0.75) : base);
+    return Math.max(Math.min(base, 650), scaled);
+  }
+  // まず移動（出目・到達マス）トーストを出し、少し置いてからセリフトーストに切り替える。
+  // トーストは1つ切り替え方式のまま（ガイド優先も npcShowToast 側で維持）。
+  function npcAnnounceMoveThenSpeech(npc, moveLine, speechKind, afterSpeech) {
+    npcShowToast(npc, moveLine);
+    npcGame.timer = setTimeout(() => {
+      if (!npcActive() || npcGame.finished) return;
+      const line = npcSpeech(npc, speechKind);
+      if (afterSpeech) afterSpeech(line);
+    }, npcPace(1350));
   }
   function npcAfterPlayerTurn() {
     if (!npcActive()) return;
@@ -1840,11 +1852,14 @@
     if (npc.skip) {
       npc.skip = false;
       npcGame.turnSeq++;
-      const line = npcSpeech(npc, "rest");
-      pushLifeRecentEvent("💤", npc.name + "は1回休み", "「" + line + "」");
+      const restLine = "💤 " + npc.name + "は1回休み";
+      npcChatSay(npc, restLine, { noToast: true });
       if ($("lifeTurnStatus")) $("lifeTurnStatus").textContent = npc.name + "は1回休みでやり過ごした";
       npcSaveState();
-      npcGame.timer = setTimeout(() => npcRunTurns(idx + 1), npcPace(850));
+      npcAnnounceMoveThenSpeech(npc, restLine, "rest", (line) => {
+        pushLifeRecentEvent("💤", npc.name + "は1回休み", "「" + line + "」");
+        npcGame.timer = setTimeout(() => npcRunTurns(idx + 1), npcPace(1500));
+      });
       return;
     }
     npc.rolls++;
@@ -1860,6 +1875,9 @@
       updateLife();
       const space = lifeSpacesNow()[npc.position];
       let detail = "🎲" + n + " → マス" + landed + (bounced ? "（行き過ぎて戻った）" : "");
+      const moveLine = "🎲" + n + " → マス" + landed +
+        (npc.position >= last ? " 🏁ゴール！" : (space ? "『" + space.name + "』" : "")) +
+        (bounced ? "（行き過ぎて戻った）" : "");
       let speechKind = "default";
       if (npc.position >= last) {
         if (npc.goalTurn === null) npc.goalTurn = npcGame.turnSeq;
@@ -1891,13 +1909,15 @@
         }
         if (res.goaled && npc.goalTurn === null) npc.goalTurn = npcGame.turnSeq;
         if (res.again && npc.position < last) {
-          const line = npcSpeech(npc, "again");
-          pushLifeRecentEvent(space.icon || "🎲", npc.name + "：" + space.name, detail + "「" + line + "」");
+          npcChatSay(npc, detail, { noToast: true });
           if ($("lifeTurnStatus")) $("lifeTurnStatus").textContent = npc.name + "：" + detail;
           npcSaveState();
           npcRenderStatus();
           updateLife();
-          npcGame.timer = setTimeout(() => npcRunTurns(idx), npcPace(900));
+          npcAnnounceMoveThenSpeech(npc, moveLine, "again", (line) => {
+            pushLifeRecentEvent(space.icon || "🎲", npc.name + "：" + space.name, detail + "「" + line + "」");
+            npcGame.timer = setTimeout(() => npcRunTurns(idx), npcPace(1400));
+          });
           return;
         }
       }
@@ -1905,15 +1925,16 @@
           posBefore <= life.position && npc.position > life.position && npc.position < last) {
         speechKind = "overtake";
       }
-      const line = npcSpeech(npc, speechKind);
       npcChatSay(npc, detail, { noToast: true });
-      pushLifeRecentEvent(space ? (space.icon || "✨") : "🏁", npc.name + "：" + (space ? space.name : "GOAL"), detail + "「" + line + "」");
       if ($("lifeTurnStatus")) $("lifeTurnStatus").textContent = npc.name + "：" + detail;
-      if ($("lifeGuideText")) $("lifeGuideText").textContent = npc.name + "「" + line + "」";
       npcSaveState();
       npcRenderStatus();
       updateLife();
-      npcGame.timer = setTimeout(() => npcRunTurns(idx + 1), npcPace(1050));
+      npcAnnounceMoveThenSpeech(npc, moveLine, speechKind, (line) => {
+        pushLifeRecentEvent(space ? (space.icon || "✨") : "🏁", npc.name + "：" + (space ? space.name : "GOAL"), detail + "「" + line + "」");
+        if ($("lifeGuideText")) $("lifeGuideText").textContent = npc.name + "「" + line + "」";
+        npcGame.timer = setTimeout(() => npcRunTurns(idx + 1), npcPace(1550));
+      });
     });
   }
   function npcFinishGame() {

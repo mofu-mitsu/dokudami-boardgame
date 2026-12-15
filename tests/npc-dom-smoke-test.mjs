@@ -200,7 +200,7 @@ const appSrc = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
       await sleep(900);
     }
     w.el("closeLifeMission").click();
-    await sleep(3400); // NPC手番（待機550+演出630+待機1050、もう1回/休み分も含む）
+    await sleep(5600); // NPC手番（待機550+演出630+移動表示1350+セリフ1550、もう1回/休み分も含む）
     const savedNow = JSON.parse(w.store.get("dokudamiNpcState") || "null");
     npcRolled = !!(savedNow && savedNow.npcs[0].rolls >= 1) &&
       w.el("lifeQuickRollBtn").disabled === false;
@@ -343,7 +343,7 @@ const appSrc = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
   const hist = JSON.parse(w.store.get("dokudamiLifeHistory:v1") || "null");
   assert.ok(hist && hist.recent.some((e) => e.title === "建物を建てた"), "購入が履歴に残る");
   assert.ok(hist.chat.length >= 1, "NPC CHATが履歴に保存される");
-  await sleep(3400); // NPC手番が回って戻る
+  await sleep(5600); // NPC手番が回って戻る（待機550+演出630+移動表示1350+セリフ1550）
   assert.equal(w.el("lifeQuickRollBtn").disabled, false, "解放モーダル後も手番が進む");
   console.log("ok - building unlock modal (after event, buy now, history saved)");
 }
@@ -415,7 +415,7 @@ const appSrc = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
   const hist = JSON.parse(w.store.get("dokudamiLifeHistory:v1") || "null");
   assert.ok(hist && hist.recent.some((e) => e.title === "建物が解放された"), "解放が履歴に残る");
   assert.ok(hist.chat.length >= 1, "NPC CHATが履歴に保存される");
-  await sleep(3400); // NPC手番が回って戻る
+  await sleep(5600); // NPC手番が回って戻る（待機550+演出630+移動表示1350+セリフ1550）
   assert.equal(w.el("lifeQuickRollBtn").disabled, false, "解放モーダル後も手番が進む");
   console.log("ok - building unlock modal (cannot afford, later)");
 }
