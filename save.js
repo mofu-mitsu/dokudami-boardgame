@@ -305,7 +305,7 @@
 //  - move(state) … 自分の手番の結果を送り、ターンを次へ回す（room_move）。UIは完了を待たない楽観方式で、失敗時は1回だけ裏で再送する
 //  - sendChat(body) … 部屋チャットへ送信（room_chat）。楽観表示し、失敗したらその行に印を付ける
 //  - startPolling(cb) / stopPolling() … 10秒ごとに fetchState して cb に渡す
-//  - 招待URLは ?room=CODE&key=TOKEN 。開くと参加フローに自動で入る
+//  - 招待URLは ?room=CODE&key=TOKEN 。開くと名前入力モーダルが出て、参加ボタンで入る
 // セッション（部屋コード＋自分の参加コード）は localStorage に残し、
 // ページを読み直しても同じ部屋に戻れるようにする。
 (function () {
@@ -324,6 +324,17 @@
   var lastSentJson = "";   // 直近に送った（送信中の）state の JSON。二重送信防止用
   var chatLocal = [];      // チャットの楽観表示分 {name, body, at, failed}
   var pendingInvite = null; // {room_code, invite_token}
+  var inviteJoinModalShown = false; // 招待モーダル表示済みか（フォールバックの二重表示防止）
+  // 招待パラメータはスクリプト読み込み時点で捕捉する。app.js の初期化
+  // （syncRoomUrl 等）が先にURLを書き換えても、招待keyを見失わないため。
+  var inviteFromUrl = (function () {
+    try {
+      var p = new URLSearchParams(location.search);
+      var r = p.get("room"), k = p.get("key");
+      if (r && k) return { room_code: r.trim().toUpperCase(), invite_token: k };
+    } catch (e) {}
+    return null;
+  })();
   var seenChatKeys = {};   // トースト通知済みのチャットキー
   var chatBaselineReady = false;
 
@@ -868,8 +879,11 @@
     return promise;
   }
 
-  // 招待URL参加モーダル: 登録情報がない場合でも、名前を入れて1タップで参加できる
-  function showInviteJoinModal(invite, onSuccess) {
+  // 招待URL参加モーダル: 登録済みでも必ず名前を確認してから参加する
+  // （勝手に自動参加して「もう始まってる」画面にならないように）。
+  // initialName は保存済みの名前（プリフィル用、変更可）。
+  function showInviteJoinModal(invite, onSuccess, initialName) {
+    inviteJoinModalShown = true;
     var modal = document.getElementById("inviteJoinModal");
     if (!modal) {
       modal = document.createElement("div");
@@ -892,11 +906,20 @@
     var btn = document.getElementById("inviteJoinBtn");
     var err = document.getElementById("inviteJoinError");
     var closeBtn = document.getElementById("inviteJoinClose");
-    if (!input.value) {
-      try { input.value = localStorage.getItem("dokudamiPlayerName") || ""; } catch (e) {}
-      var roomName = document.getElementById("roomName");
-      if (!input.value && roomName && roomName.value) input.value = roomName.value;
+    // 保存済みの名前をプリフィルする（毎回入れ直す。変更して参加も可）
+    var prefill = (initialName || "").trim();
+    if (!prefill) {
+      try { prefill = (localStorage.getItem("dokudamiPlayerName") || "").trim(); } catch (e) {}
     }
+    if (!prefill) {
+      var roomNameEl = document.getElementById("roomName");
+      if (roomNameEl && roomNameEl.value) prefill = roomNameEl.value.trim();
+    }
+    if (!prefill) {
+      var su = window.DokudamiSave && window.DokudamiSave.getUser();
+      if (su && su.name) prefill = su.name;
+    }
+    input.value = prefill;
     err.hidden = true;
     btn.disabled = false;
     btn.textContent = "参加する";
@@ -1048,28 +1071,21 @@
       if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); doSendChat(); }
     });
 
-    // 招待URL（?room=CODE&key=TOKEN）を開いたら参加フローに入る
-    var params = null;
-    try { params = new URLSearchParams(location.search); } catch (e) {}
-    var invRoom = params && params.get("room");
-    var invKey = params && params.get("key");
+    // 招待URL（?room=CODE&key=TOKEN）を開いたら参加フローに入る。
+    // パラメータは読み込み時点で捕捉済み（URLが書き換わっていても見失わない）。
     var saved = loadSession(mode);
-    if (invRoom && invKey && !(saved && saved.room_code === invRoom.toUpperCase())) {
-      pendingInvite = { room_code: invRoom.toUpperCase(), invite_token: invKey };
+    if (inviteFromUrl && !(saved && saved.room_code === inviteFromUrl.room_code)) {
+      pendingInvite = inviteFromUrl;
       if (codeInput) codeInput.value = pendingInvite.room_code;
-      if (savedUser && savedUser.name) {
-        join(pendingInvite.room_code, savedUser.name, { inviteToken: invKey })
-          .then(function () { setRoomStatus("招待から部屋に入ったよ！"); renderPanel(); })
-          .catch(function () { setRoomStatus("招待で入れなかったよ。合言葉で試してみてね"); });
-      } else {
-        // 登録情報がない（プライベートブラウズ等）場合は参加モーダルを出す
-        showInviteJoinModal(pendingInvite, function () {
-          var card = document.getElementById("roomCard");
-          if (card) card.hidden = false;
-          setRoomStatus("招待から部屋に入ったよ！");
-          renderPanel();
-        });
-      }
+      // 登録済みでも自動参加はしない。名前入力モーダルを必ず出し、
+      // 「参加する」を押してから入室する（名前は保存値でプリフィル）。
+      // ※同じ部屋のセッションがある場合は上の条件で除外され、モーダルなしで復帰する。
+      showInviteJoinModal(pendingInvite, function () {
+        var card = document.getElementById("roomCard");
+        if (card) card.hidden = false;
+        setRoomStatus("招待から部屋に入ったよ！");
+        renderPanel();
+      }, savedUser && savedUser.name);
       return;
     }
 
@@ -1115,13 +1131,6 @@
     var selMode = (pageDefaultMode === "job" || pageDefaultMode === "life") ? pageDefaultMode : "life";
     if (nameInput && !nameInput.value && savedUser && savedUser.name) {
       nameInput.value = savedUser.name;
-    }
-    function openInviteModal() {
-      var modal = document.getElementById("playModal");
-      if (modal) modal.hidden = false;
-      try {
-        document.dispatchEvent(new CustomEvent("dokudami:open-room-modal", { detail: { subtab: "join" } }));
-      } catch (e) {}
     }
     // 設定トグル（.room-goal-btn / .room-end-btn）も .room-mode-btn を共用するため、
     // モード切替ボタンは data-mode を持つものだけに絞る
@@ -1217,12 +1226,8 @@
     // 部屋のモードは参加してみるまで分からない（join_room はモードを返さない）が、
     // 参加直後の状態取得（GET room）でサーバーが教えてくれるので、
     // そのモードのゲームページへそのまま案内できる。
-    var params = null;
-    try { params = new URLSearchParams(location.search); } catch (e) {}
-    var invRoom = params && params.get("room");
-    var invKey = params && params.get("key");
-    if (invRoom && invKey) {
-      pendingInvite = { room_code: invRoom.toUpperCase(), invite_token: invKey };
+    if (inviteFromUrl) {
+      pendingInvite = inviteFromUrl;
       if (codeInput) codeInput.value = pendingInvite.room_code;
       // 参加済みの部屋なら、保存先キーからモードが分かるのでそのまま移動する
       var joinedMode = null;
@@ -1235,19 +1240,13 @@
         location.href = gamePageFor(joinedMode);
         return;
       }
-      if (savedUser && savedUser.name) {
-        openInviteModal();
-        setRoomStatus("招待から部屋に入ってるよ……");
-        join(pendingInvite.room_code, savedUser.name, { inviteToken: invKey })
-          .then(function (state) { goRoom(state); })
-          .catch(function () { setRoomStatus("招待で入れなかったよ。合言葉で試してみてね"); });
-      } else {
-        // 登録情報がない場合は参加モーダルで名前を入れて参加→ゲームページへ
-        showInviteJoinModal(pendingInvite, function (state) {
-          setRoomStatus("部屋に入れたよ！ゲームページへ移動するね");
-          goRoom(state);
-        });
-      }
+      // 登録済みでも自動参加はしない。名前入力モーダルを必ず出し、
+      // 「参加する」を押してから入室→ゲームページへ（名前は保存値でプリフィル）。
+      // ※参加済みの部屋は上で joinedMode としてモーダルなしで移動する。
+      showInviteJoinModal(pendingInvite, function (state) {
+        setRoomStatus("部屋に入れたよ！ゲームページへ移動するね");
+        goRoom(state);
+      }, savedUser && savedUser.name);
     }
   }
 
@@ -1256,6 +1255,36 @@
   } else {
     bindTitleRoomUI();
   }
+
+  // 招待モーダルの安全網: bindRoomUI / bindTitleRoomUI が要素不足で早期return
+  // したり例外で止まったりしても、招待URLなら必ず名前入力モーダルを出す。
+  // 同じ部屋のセッションがある場合（リロード復帰・参加済み）は出さない。
+  function inviteFallback() {
+    if (!inviteFromUrl || inviteJoinModalShown) return;
+    if (findExistingSession(inviteFromUrl.room_code)) return;
+    if (!document.body) return;
+    pendingInvite = inviteFromUrl;
+    var su = window.DokudamiSave && window.DokudamiSave.getUser();
+    showInviteJoinModal(pendingInvite, function (state) {
+      if (pageMode()) {
+        var card = document.getElementById("roomCard");
+        if (card) card.hidden = false;
+        setRoomStatus("招待から部屋に入ったよ！");
+        renderPanel();
+      } else {
+        var m = (state && state.mode) ||
+          (document.body && document.body.getAttribute("data-page-mode")) || "life";
+        location.href = gamePageFor(m === "job" ? "job" : "life");
+      }
+    }, su && su.name);
+  }
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", inviteFallback);
+  } else {
+    inviteFallback();
+  }
+  // DOMContentLoaded 前に何かあっても、少し遅れて再確認する
+  setTimeout(inviteFallback, 1200);
 
   window.DokudamiRoom = {
     create: create,

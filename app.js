@@ -182,6 +182,10 @@
   let lastSyncedRoomCode = "";
   function syncRoomUrl() {
     if (!$("jobBoard") && !$("lifeBoard")) return;
+    // 別部屋への招待URL（room+key）を開いた直後は触らない。
+    // 前の部屋のセッションでURLを上書きして招待keyを消すと、
+    // 名前入力モーダルが出ず前の部屋の画面になってしまう。
+    if (urlParams().get("key") && urlRoomCode() && urlRoomCode() !== sessionRoomCode()) return;
     const code = sessionRoomCode();
     if (code) {
       lastSyncedRoomCode = code;
@@ -2078,7 +2082,7 @@
   const roomActive = () => { const v=roomView(); return !!(v&&v.active); };
   const roomLinkPending = () => hasRoomLink && !roomActive();
   const roomMyTurn = () => !!(window.DokudamiRoom&&window.DokudamiRoom.isMyTurn&&window.DokudamiRoom.isMyTurn());
-  let roomSynced = false;
+  let roomSyncedKey = ""; // 同期済みの部屋＋参加コード。新規入室のたびに部屋側状態へ合わせ直す
   function endJobRoomTurn(){
     const v=roomView();
     if(!roomActive()||(v&&v.game_over))return;
@@ -2195,21 +2199,40 @@
     const mode=$("jobBoard")?"job":($("lifeBoard")?"life":null);
     if(!mode)return;
     syncRoomUrl(); // 参加確定したらURLを ?room=CODE に固定し招待keyを消す
-    announceRoomMoves(d, mode);
     const me=d.players&&d.players[d.you_index];
-    if(me&&me.state&&!roomSynced){
-      // 初回だけ、自分のコマ位置を部屋側の状態に合わせる
-      roomSynced=true;
-      if(mode==="job"){job.position=Math.max(0,Math.min(jobLast(),me.state.position|0));job.skip=!!me.state.skip;if(typeof me.state.rolls==="number")job.rolls=me.state.rolls;updateJob();}
+    // 入室（新規参加・別部屋への入り直し）のたびに、部屋側の自分の状態へ
+    // 盤面を合わせ直す。ソロの保存位置や前の部屋の状態を引き継がない
+    // （新規参加なら部屋側 state は空＝マス0から）。
+    const _view=roomView();
+    const _sess=(window.DokudamiRoom&&window.DokudamiRoom.getSession)?window.DokudamiRoom.getSession(mode):null;
+    const syncKey=((_view&&_view.room_code)||"")+"#"+((_sess&&_sess.join_code)||"")+"#"+(typeof d.you_index==="number"?d.you_index:"");
+    const isNewRoomSync=!!me&&syncKey!==roomSyncedKey;
+    if(isNewRoomSync)prevRoomPositions=null; // 前の部屋との位置差分を誤って通知しない
+    announceRoomMoves(d, mode);
+    if(isNewRoomSync){
+      roomSyncedKey=syncKey;
+      const st=me.state||{};
+      if(mode==="job"){
+        job.position=Math.max(0,Math.min(jobLast(),st.position|0));
+        job.skip=!!st.skip;
+        job.rolls=(typeof st.rolls==="number")?st.rolls:0;
+        job.lastDice=0;job.busy=false;
+        updateJob();
+      }
       else{
-        life.position=Math.max(0,Math.min(lifeLastFromSettings(d.settings),me.state.position|0));
-        if(typeof me.state.rolls==="number")life.rolls=me.state.rolls;
-        life.skip=!!me.state.skip;
-        if(Array.isArray(me.state.treasures))life.treasures=me.state.treasures.slice();
-        if(Array.isArray(me.state.buildings))life.buildings=me.state.buildings.slice();
-        life.land=me.state.land|0;
-        life.job=me.state.job&&me.state.job.name?{name:me.state.job.name,salary:me.state.job.salary|0}:null;
-        if(me.state.stats)life.stats=clampLifeStats(Object.assign({},LIFE_STATS0,me.state.stats));
+        life.position=Math.max(0,Math.min(lifeLastFromSettings(d.settings),st.position|0));
+        life.rolls=(typeof st.rolls==="number")?st.rolls:0;
+        life.skip=!!st.skip;
+        life.treasures=Array.isArray(st.treasures)?st.treasures.slice():[];
+        life.buildings=Array.isArray(st.buildings)?st.buildings.slice():[];
+        life.unlockedBuildings=Array.isArray(st.unlockedBuildings)?st.unlockedBuildings.slice():life.buildings.slice();
+        life.land=st.land|0;
+        life.job=st.job&&st.job.name?{name:st.job.name,salary:st.job.salary|0}:null;
+        life.stats=clampLifeStats(Object.assign({},LIFE_STATS0,st.stats||{}));
+        life.stocks=Math.max(0,st.stocks|0);
+        life.insured=!!st.insured;
+        life.lastDice=0;life.busy=false;
+        setStockPrice(500);
         updateLife();
       }
     }else{
@@ -2603,7 +2626,8 @@
     if($("positionText"))$("positionText").textContent=job.position===0?"START / 0":job.position===last?`GOAL / ${last}`:`マス ${job.position} / ${last}`;
     if($("progressBar"))$("progressBar").style.width=(job.position/last*100)+"%";
     updateSoloRulePanel();
-    if(window.DokudamiSave)window.DokudamiSave.onUpdate("job",{position:job.position,skip:job.skip});
+    // 部屋対戦中の状態でソロの続きを上書きしない
+    if(window.DokudamiSave&&!roomActive())window.DokudamiSave.onUpdate("job",{position:job.position,skip:job.skip});
   }
   const roulette=$("rouletteModal");
   // ルーレット状態: idle=未スピン / spinning=判定中 / done=結果表示済み（ボタンが「すすむ」になる）
@@ -3884,7 +3908,8 @@
     if(npcGame.active&&!roomActive()){npcRenderStatus();npcUpdateBanner();}
     checkBuildingAffordHint();
     scrollLifeCurrentIntoView();
-    if(window.DokudamiSave)window.DokudamiSave.onUpdate("life",{position:life.position,rolls:life.rolls,skip:life.skip,stats:life.stats,treasures:life.treasures,buildings:life.buildings,land:life.land||0,job:life.job||null,stocks:life.stocks||0,insured:!!life.insured,stockPrice:stockPriceNow()});
+    // 部屋対戦中の状態でソロの続きを上書きしない
+    if(window.DokudamiSave&&!roomActive())window.DokudamiSave.onUpdate("life",{position:life.position,rolls:life.rolls,skip:life.skip,stats:life.stats,treasures:life.treasures,buildings:life.buildings,land:life.land||0,job:life.job||null,stocks:life.stocks||0,insured:!!life.insured,stockPrice:stockPriceNow()});
   }
   function rollLifeWith(diceEl, after) {
     if(roomLinkPending()){if($("lifeTurnStatus"))$("lifeTurnStatus").textContent="部屋に接続中… 少し待ってから振ってね";return;}
