@@ -1194,8 +1194,8 @@
     }
     requestAnimationFrame(()=>drawRoute(board));
   }
-  const job = {position:0,busy:false,skip:false,rolls:0};
-  const life = {position:0,busy:false,rolls:0,skip:false,treasures:[],buildings:[],unlockedBuildings:[],land:0,job:null,stocks:0,insured:false,stats:{g:LIFE_STATS0.g,happy:LIFE_STATS0.happy,skill:LIFE_STATS0.skill,luck:LIFE_STATS0.luck}};
+  const job = {position:0,busy:false,skip:false,rolls:0,lastDice:0};
+  const life = {position:0,busy:false,rolls:0,skip:false,lastDice:0,treasures:[],buildings:[],unlockedBuildings:[],land:0,job:null,stocks:0,insured:false,stats:{g:LIFE_STATS0.g,happy:LIFE_STATS0.happy,skill:LIFE_STATS0.skill,luck:LIFE_STATS0.luck}};
   // ==== 履歴保持（NPC CHAT・最近の出来事）====
   // ブラウザを誤って閉じても続きから再開した時に残るよう localStorage へ保存する。
   // ソロ/NPCのみ（部屋プレイでは保存も復元もしない）。新規開始/リセットでクリア。
@@ -1876,12 +1876,12 @@
   function endJobRoomTurn(){
     const v=roomView();
     if(!roomActive()||(v&&v.game_over))return;
-    if(roomMyTurn())window.DokudamiRoom.move({position:job.position,skip:job.skip,rolls:job.rolls}).catch(()=>{});
+    if(roomMyTurn())window.DokudamiRoom.move({position:job.position,skip:job.skip,rolls:job.rolls,lastDice:job.lastDice||0}).catch(()=>{});
   }
   function endLifeRoomTurn(){
     const v=roomView();
     if(!roomActive()||(v&&v.game_over))return;
-    if(roomMyTurn())window.DokudamiRoom.move({position:life.position,rolls:life.rolls,skip:life.skip,stats:life.stats,treasures:life.treasures,buildings:life.buildings,unlockedBuildings:life.unlockedBuildings||[],land:life.land||0,job:life.job||null}).catch(()=>{});
+    if(roomMyTurn())window.DokudamiRoom.move({position:life.position,rolls:life.rolls,skip:life.skip,lastDice:life.lastDice||0,stats:life.stats,treasures:life.treasures,buildings:life.buildings,unlockedBuildings:life.unlockedBuildings||[],land:life.land||0,job:life.job||null}).catch(()=>{});
   }
   let lastTurnBannerKey = "";
   let turnPopTimer = null;
@@ -1952,10 +1952,43 @@
     if($("lifeQuickRollBtn")&&!life.busy)$("lifeQuickRollBtn").disabled=!mine||life.position>=lifeLast();
     if($("modalRollButton"))$("modalRollButton").disabled=!mine;
   }
+  // 相手の出目・移動表示用：前回同期時の各プレイヤー位置
+  let prevRoomPositions = null;
+  function announceRoomMoves(d, mode){
+    const players = d.players || [];
+    const cur = {};
+    players.forEach((p, idx) => {
+      cur[idx] = (p.state && typeof p.state.position === "number") ? p.state.position : 0;
+    });
+    if (prevRoomPositions) {
+      players.forEach((p, idx) => {
+        if (idx === d.you_index) return;
+        if (!(idx in prevRoomPositions)) return; // 入室直後は表示しない
+        const from = prevRoomPositions[idx], to = cur[idx];
+        if (from === to) return;
+        const name = p.name || ("プレイヤー" + (idx + 1));
+        const dice = p.state && typeof p.state.lastDice === "number" ? p.state.lastDice : 0;
+        let line;
+        if (dice >= 1 && dice <= 6) {
+          line = `🎲 ${name}さんは${dice}を出して ${from}→${to}マスへ${to > from ? "進んだ" : "移動した"}`;
+        } else {
+          const diff = to - from;
+          line = `🎲 ${name}さんは${Math.abs(diff)}マス${diff > 0 ? "進んだ" : "戻った"}（${from}→${to}マス）`;
+        }
+        if (typeof npcShowToast === "function") npcShowToast({ name: name + "さん", img: "" }, line);
+        if (mode === "life" && typeof pushLifeRecentEvent === "function") {
+          pushLifeRecentEvent("🎲", name + "さんの手番", line.replace(/^🎲 /, ""));
+          if (typeof renderLifeRecentEvents === "function") renderLifeRecentEvents();
+        }
+      });
+    }
+    prevRoomPositions = cur;
+  }
   function applyRoomState(d){
     if(!d)return;
     const mode=$("jobBoard")?"job":($("lifeBoard")?"life":null);
     if(!mode)return;
+    announceRoomMoves(d, mode);
     const me=d.players&&d.players[d.you_index];
     if(me&&me.state&&!roomSynced){
       // 初回だけ、自分のコマ位置を部屋側の状態に合わせる
@@ -2195,7 +2228,7 @@
     if(roomActive()&&!roomMyTurn()){if($("turnStatus"))$("turnStatus").textContent="相手のターンだよ";return;}
     if(job.busy||job.position>=jobLast())return;
     if(job.skip){
-      job.skip=false;
+      job.skip=false;job.lastDice=0;
       sproutDokudami();
       if(after)after();
       const t="1回休み";
@@ -2208,6 +2241,7 @@
     job.busy=true;if(rollButton)rollButton.disabled=true;
     job.rolls++;
     const n=Math.floor(Math.random()*6)+1;
+    job.lastDice=n;
     const isModalDice = diceEl === $("modalDice");
     const modalRes = $("modalDiceResult");
     if (isModalDice && modalRes) {
@@ -3404,7 +3438,7 @@
     if(life.busy||life.position>=last)return;
     if(life.skip){
       // 1回休み：サイコロは振らず手番だけ終える（手数は増えない）
-      life.skip=false;
+      life.skip=false;life.lastDice=0;
       lastLifeRollSummary="";
       if(after)after();
       const t="1回休み";
@@ -3420,6 +3454,7 @@
     life.rolls++;
     const fromPos=life.position;
     const n=Math.floor(Math.random()*6)+1;
+    life.lastDice=n;
     const dm=$("diceModal");
     const bigDice=$("modalDice");
     const modalBtn=$("modalRollButton");

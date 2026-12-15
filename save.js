@@ -938,6 +938,42 @@
     if (input.focus) input.focus();
   }
 
+  // 退出確認モーダル: 誤タップで部屋を出てしまわないように
+  function showLeaveConfirmModal() {
+    var modal = document.getElementById("roomLeaveConfirmModal");
+    if (!modal) {
+      modal = document.createElement("div");
+      modal.id = "roomLeaveConfirmModal";
+      modal.className = "modal-backdrop room-leave-backdrop";
+      modal.innerHTML =
+        '<div class="roulette-modal room-leave-modal" role="dialog" aria-modal="true" aria-labelledby="roomLeaveTitle">' +
+        '<button class="modal-close" type="button" id="roomLeaveClose" aria-label="閉じる">×</button>' +
+        '<p class="eyebrow">LEAVE ROOM</p>' +
+        '<h2 id="roomLeaveTitle">部屋を出る？</h2>' +
+        '<p>出るとこの部屋の対戦には戻れないよ（招待URLや合言葉があれば入り直せるけど、コマは最初からになるかも）</p>' +
+        '<button class="primary-button" type="button" id="roomLeaveYesBtn">部屋を出る</button>' +
+        '<button class="ghost-button" type="button" id="roomLeaveNoBtn">やめる</button>' +
+        "</div>";
+      document.body.appendChild(modal);
+    }
+    modal.hidden = false;
+    function close() { modal.hidden = true; }
+    document.getElementById("roomLeaveClose").onclick = close;
+    document.getElementById("roomLeaveNoBtn").onclick = close;
+    modal.onclick = function (e) { if (e.target === modal) close(); };
+    document.getElementById("roomLeaveYesBtn").onclick = function () {
+      close();
+      leave();
+    };
+  }
+  function bindLeaveButton() {
+    var leaveBtn = document.getElementById("roomLeaveBtn");
+    if (leaveBtn && !leaveBtn.dataset.leaveBound) {
+      leaveBtn.dataset.leaveBound = "1";
+      leaveBtn.addEventListener("click", function () { showLeaveConfirmModal(); });
+    }
+  }
+
   function bindRoomUI() {
     var mode = pageMode();
     if (!mode || !document.getElementById("roomCard")) return;
@@ -996,7 +1032,7 @@
         done();
       }
     });
-    if (leaveBtn) leaveBtn.addEventListener("click", function () { leave(); });
+    bindLeaveButton();
 
     var chatInput = document.getElementById("chatInput");
     var chatSendBtn = document.getElementById("chatSendBtn");
@@ -1073,6 +1109,7 @@
     var joinPassInput = document.getElementById("roomJoinPassword");
     var joinBtn = document.getElementById("roomJoinBtn");
     var savedUser = window.DokudamiSave && window.DokudamiSave.getUser();
+    bindLeaveButton();
 
     var pageDefaultMode = (document.body && document.body.getAttribute("data-page-mode")) || "life";
     var selMode = (pageDefaultMode === "job" || pageDefaultMode === "life") ? pageDefaultMode : "life";

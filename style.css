@@ -835,3 +835,5 @@ html,body,button,a,input,textarea,select,label,.board-cell{touch-action:manipula
 .invite-join-input{width:100%;box-sizing:border-box;padding:13px 14px;border:2px solid #eed9e2;border-radius:13px;font:inherit;font-size:1rem;background:#fff}
 .invite-join-input:focus{outline:2px solid #d5a94b;border-color:#d5a94b}
 .invite-join-error{color:#b14e5c!important;font-weight:700;margin:10px 0 0!important}
+.room-leave-backdrop{z-index:40}
+.room-leave-modal .primary-button{margin-top:14px}
