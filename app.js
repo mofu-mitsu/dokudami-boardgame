@@ -85,8 +85,12 @@
   }
   function soloGoalRule(modeOpt) {
     const m = modeOpt || currentPlayMode();
-    try { return localStorage.getItem("dokudamiGoalRule:" + m) === "easy" ? "easy" : "exact"; }
-    catch (e) { return "exact"; }
+    // 人生版のデフォルトは「行き過ぎてもOK」。明示的に exact を選んだ時だけぴったり
+    try {
+      const v = localStorage.getItem("dokudamiGoalRule:" + m);
+      if (m === "life") return v === "exact" ? "exact" : "easy";
+      return v === "easy" ? "easy" : "exact";
+    } catch (e) { return m === "life" ? "easy" : "exact"; }
   }
   function setSoloGoalRule(rule, modeOpt) {
     const m = modeOpt || currentPlayMode();

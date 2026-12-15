@@ -820,3 +820,9 @@ html,body,button,a,input,textarea,select,label,.board-cell{touch-action:manipula
 .npc-portal-row{margin:-4px 0 10px}
 .npc-portal-link{font-size:.8rem;font-weight:800;color:#8e496b;text-decoration:none;border-bottom:1px dashed #d8a9bf;padding-bottom:1px}
 .npc-portal-link:hover{color:#70435a}
+
+/* もふみつ工房パンくず（2026-12-15） */
+.breadcrumb{display:flex;gap:8px;align-items:center;justify-content:center;font-size:.8rem;color:#9a7b8a;margin:0 0 14px;flex-wrap:wrap}
+.breadcrumb a{color:#a96683;font-weight:700;text-decoration:none}
+.breadcrumb a:hover{text-decoration:underline}
+.breadcrumb-game{justify-content:flex-start;margin:0;padding:10px clamp(16px,4vw,56px) 0}
