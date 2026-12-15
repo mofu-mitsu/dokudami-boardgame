@@ -851,3 +851,11 @@ html,body,button,a,input,textarea,select,label,.board-cell{touch-action:manipula
 .mission-chat-row .primary-button{width:auto;flex:none}
 .mission-chat-status{min-height:1.2em;margin:7px 0 0!important;font-size:.76rem!important;font-weight:700;color:var(--green)!important}
 .mission-chat-status.is-error{color:#b14e5c!important}
+/* ルーレット: 当たり/ハズレ表示＋固定針 */
+.roulette-wrap{position:relative;width:175px;margin:26px auto 22px}
+.roulette-pointer{position:absolute;top:-20px;left:50%;transform:translateX(-50%);z-index:2;font-size:1.3rem;color:#b14e5c;text-shadow:0 1px 0 #fff}
+.roulette-wrap .roulette-wheel{position:relative;width:175px;height:175px;margin:0;transition:transform .85s cubic-bezier(.15,.9,.25,1)}
+.roulette-label{position:absolute;top:50%;transform:translate(-50%,-50%);font-size:.72rem;font-weight:900;line-height:1.35;text-align:center;white-space:nowrap}
+.roulette-label-good{left:75%;color:#4e8653}
+.roulette-label-bad{left:25%;color:#b14e5c}
+.roulette-center{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:2rem;background:#fffdf7;border-radius:50%;width:52px;height:52px;display:grid;place-items:center}

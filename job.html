@@ -88,7 +88,14 @@
       <p class="eyebrow">SUPPORT EVENT</p>
       <h2 id="rouletteTitle">支援員に相談してみた！</h2>
       <p id="rouletteLead">さて、結果は……？ ルーレットを回そう。</p>
-      <div class="roulette-wheel" id="rouletteWheel" aria-hidden="true"><span>🌼</span></div>
+      <div class="roulette-wrap" aria-hidden="true">
+        <div class="roulette-pointer">▼</div>
+        <div class="roulette-wheel" id="rouletteWheel">
+          <span class="roulette-label roulette-label-good">✨スッキリ<br>+2マス</span>
+          <span class="roulette-label roulette-label-bad">💥ストレス<br>-3マス</span>
+          <span class="roulette-center">🌼</span>
+        </div>
+      </div>
       <button class="primary-button" id="spinButton">ルーレットを回す</button>
       <div class="roulette-result" id="rouletteResult" aria-live="polite"></div>
     </section>

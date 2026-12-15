@@ -2563,7 +2563,31 @@
     if(window.DokudamiSave)window.DokudamiSave.onUpdate("job",{position:job.position,skip:job.skip});
   }
   const roulette=$("rouletteModal");
-  function showRoulette(){if(roulette){roulette.hidden=false;$("rouletteResult").textContent="";$("rouletteResult").className="roulette-result";$("spinButton").disabled=false;}}
+  // ルーレット状態: idle=未スピン / spinning=判定中 / done=結果表示済み（ボタンが「すすむ」になる）
+  let rouletteState="idle";
+  let rouletteTurnEnded=false;
+  function showRoulette(){
+    if(!roulette)return;
+    rouletteState="idle";
+    rouletteTurnEnded=false;
+    roulette.hidden=false;
+    $("rouletteResult").textContent="";
+    $("rouletteResult").className="roulette-result";
+    const wheel=$("rouletteWheel");
+    if(wheel){wheel.classList.remove("spinning");wheel.style.transition="none";wheel.style.transform="rotate(0deg)";void wheel.offsetWidth;wheel.style.transition="";}
+    const sb=$("spinButton");
+    if(sb){sb.textContent="ルーレットを回す";sb.disabled=false;}
+  }
+  function closeRouletteModal(){
+    if(!roulette||roulette.hidden)return;
+    if(rouletteState==="spinning")return; // 判定中（900ms）は閉じさせない
+    roulette.hidden=true;
+    if(rouletteTurnEnded)return; // ターン終了処理は1回だけ
+    rouletteTurnEnded=true;
+    if(job.position<jobLast()&&rollButton)rollButton.disabled=false;
+    endJobRoomTurn();
+    refreshRoomGate();
+  }
   function goalTexts() {
     return uraMode?["ゴール！（裏）","ドクダミ畑を卒業！ 真のゴールは内定先に入社すること。お疲れ様でした！"]:["ゴール！","お疲れ様でした！ 素敵な社会人になれますように！"];
   }
@@ -2640,11 +2664,19 @@
   if(rollButton)rollButton.addEventListener("click",()=>rollJobWith($("dice"),null));
   const spinButton=$("spinButton");
   if(spinButton)spinButton.addEventListener("click",()=>{
+    if(rouletteState==="done"){closeRouletteModal();return;} // 結果表示後は「すすむ」ボタン
+    if(rouletteState!=="idle")return; // スピンは1回だけ
+    rouletteState="spinning";
     spinButton.disabled=true;
-    const wheel=$("rouletteWheel");wheel.classList.remove("spinning");void wheel.offsetWidth;wheel.classList.add("spinning");
+    const good=Math.random()<0.5;
+    // 針（上）が結果の半分を指すよう回転させる。当たり=右半分→-90°、ハズレ=左半分→+90°（±50°の揺らぎ）
+    const wheel=$("rouletteWheel");
+    if(wheel){
+      const jitter=Math.floor(Math.random()*101)-50;
+      wheel.style.transform="rotate("+(720+(good?-90:90)+jitter)+"deg)";
+    }
     $("rouletteResult").textContent="運命を判定中……";
     setTimeout(()=>{
-      const good=Math.random()<0.5;
       $("rouletteResult").className="roulette-result "+(good?"good":"bad");
       $("rouletteResult").textContent=good?(uraMode?"✨ スッキリした（気がする）！ 2マスすすむ":"✨ 悩みがスッキリ！ 2マスすすむ"):(uraMode?"💥 ストレス倍増！ 怪文書が届いて3マス戻る":"💥 ストレス倍増！ 3マス戻る");
       if(good){job.position=Math.min(jobLast(),job.position+2);}else{job.position=Math.max(0,job.position-3);}
@@ -2653,15 +2685,16 @@
       else{
         if(uraMode){setJobEvent(good?"相談してスッキリ…？":"相談してストレス倍増！",good?"気持ちが軽くなった（気がする）。2マスすすもう。ただし帰り際に講座の勧誘つき。":"『お母様に共有しました😊』の連絡つき。3マス戻ろう。");}
         else{setJobEvent(good?"相談してスッキリ！":"相談してストレス倍増！",good?"気持ちが軽くなった！ 2マスすすもう。":"おっと、ストレスが増えてしまった……3マス戻ろう。");}
-        $("rollButton").disabled=false;
       }
       if($("turnStatus"))$("turnStatus").textContent=good?"相談イベント：ラッキー！":"相談イベント：ドクダミ注意報！";
       $("closeRoulette").textContent="×";
+      rouletteState="done";
+      spinButton.textContent="すすむ";
       spinButton.disabled=false;
     },900);
   });
-  if($("closeRoulette"))$("closeRoulette").addEventListener("click",()=>{roulette.hidden=true;if(job.position<jobLast()&&rollButton)rollButton.disabled=false;endJobRoomTurn();refreshRoomGate();});
-  if(roulette)roulette.addEventListener("click",(e)=>{if(e.target===roulette){roulette.hidden=true;if(job.position<jobLast()&&rollButton)rollButton.disabled=false;endJobRoomTurn();refreshRoomGate();}});
+  if($("closeRoulette"))$("closeRoulette").addEventListener("click",closeRouletteModal);
+  if(roulette)roulette.addEventListener("click",(e)=>{if(e.target===roulette)closeRouletteModal();});
   if($("missionChatOpenBtn"))$("missionChatOpenBtn").addEventListener("click",openMissionChatModal);
   if($("closeMissionChat"))$("closeMissionChat").addEventListener("click",closeMissionChatModal);
   if($("missionChatBackBtn"))$("missionChatBackBtn").addEventListener("click",closeMissionChatModal);
