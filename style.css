@@ -826,3 +826,12 @@ html,body,button,a,input,textarea,select,label,.board-cell{touch-action:manipula
 .breadcrumb a{color:#a96683;font-weight:700;text-decoration:none}
 .breadcrumb a:hover{text-decoration:underline}
 .breadcrumb-game{justify-content:flex-start;margin:0;padding:10px clamp(16px,4vw,56px) 0}
+
+/* 招待URL参加モーダル（2026-12-15） */
+.invite-join-backdrop{z-index:40}
+.invite-join-modal .primary-button{margin-top:14px}
+.invite-join-modal .primary-button:disabled{opacity:.55;cursor:not-allowed}
+.invite-join-label{display:block;text-align:left;font-size:.8rem;font-weight:800;color:#70435a;margin:16px 0 6px}
+.invite-join-input{width:100%;box-sizing:border-box;padding:13px 14px;border:2px solid #eed9e2;border-radius:13px;font:inherit;font-size:1rem;background:#fff}
+.invite-join-input:focus{outline:2px solid #d5a94b;border-color:#d5a94b}
+.invite-join-error{color:#b14e5c!important;font-weight:700;margin:10px 0 0!important}

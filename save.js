@@ -868,6 +868,76 @@
     return promise;
   }
 
+  // 招待URL参加モーダル: 登録情報がない場合でも、名前を入れて1タップで参加できる
+  function showInviteJoinModal(invite, onSuccess) {
+    var modal = document.getElementById("inviteJoinModal");
+    if (!modal) {
+      modal = document.createElement("div");
+      modal.id = "inviteJoinModal";
+      modal.className = "modal-backdrop invite-join-backdrop";
+      modal.innerHTML =
+        '<div class="roulette-modal invite-join-modal" role="dialog" aria-modal="true" aria-labelledby="inviteJoinTitle">' +
+        '<button class="modal-close" type="button" id="inviteJoinClose" aria-label="閉じる">×</button>' +
+        '<p class="eyebrow">ROOM INVITE</p>' +
+        '<h2 id="inviteJoinTitle">🎲 部屋に招待されてるよ</h2>' +
+        '<p>名前を入れて「参加する」を押すだけで入れるよ（合言葉はいらないよ）</p>' +
+        '<label class="invite-join-label" for="inviteJoinName">あなたの名前</label>' +
+        '<input class="invite-join-input" id="inviteJoinName" type="text" maxlength="20" placeholder="名前を入れてね" autocomplete="nickname">' +
+        '<p class="invite-join-error" id="inviteJoinError" hidden></p>' +
+        '<button class="primary-button" type="button" id="inviteJoinBtn">参加する</button>' +
+        "</div>";
+      document.body.appendChild(modal);
+    }
+    var input = document.getElementById("inviteJoinName");
+    var btn = document.getElementById("inviteJoinBtn");
+    var err = document.getElementById("inviteJoinError");
+    var closeBtn = document.getElementById("inviteJoinClose");
+    if (!input.value) {
+      try { input.value = localStorage.getItem("dokudamiPlayerName") || ""; } catch (e) {}
+      var roomName = document.getElementById("roomName");
+      if (!input.value && roomName && roomName.value) input.value = roomName.value;
+    }
+    err.hidden = true;
+    btn.disabled = false;
+    btn.textContent = "参加する";
+    modal.hidden = false;
+    function close() { if (!btn.disabled) modal.hidden = true; }
+    closeBtn.onclick = close;
+    modal.onclick = function (e) { if (e.target === modal) close(); };
+    function submit() {
+      if (btn.disabled) return;
+      var name = (input.value || "").trim();
+      if (!name) {
+        err.textContent = "名前を入れてね。名前がないと参加できないよ";
+        err.hidden = false;
+        if (input.focus) input.focus();
+        return;
+      }
+      err.hidden = true;
+      btn.disabled = true;
+      btn.textContent = "参加中……";
+      join(invite.room_code, name, { inviteToken: invite.invite_token })
+        .then(function (state) {
+          try { localStorage.setItem("dokudamiPlayerName", name); } catch (e) {}
+          var roomName = document.getElementById("roomName");
+          if (roomName) roomName.value = name;
+          modal.hidden = true;
+          btn.disabled = false;
+          btn.textContent = "参加する";
+          if (onSuccess) onSuccess(state);
+        })
+        .catch(function (e) {
+          btn.disabled = false;
+          btn.textContent = "参加する";
+          err.textContent = (e && e.message) || "招待で入れなかったよ。もう一度試してね";
+          err.hidden = false;
+        });
+    }
+    btn.onclick = submit;
+    input.onkeydown = function (e) { if (e.key === "Enter") { e.preventDefault(); submit(); } };
+    if (input.focus) input.focus();
+  }
+
   function bindRoomUI() {
     var mode = pageMode();
     if (!mode || !document.getElementById("roomCard")) return;
@@ -956,18 +1026,13 @@
           .then(function () { setRoomStatus("招待から部屋に入ったよ！"); renderPanel(); })
           .catch(function () { setRoomStatus("招待で入れなかったよ。合言葉で試してみてね"); });
       } else {
-        // プライベートブラウズ等で登録情報がない場合も、入室フォームが見えるように開く
-        var card = document.getElementById("roomCard");
-        if (card) {
-          card.hidden = false;
-          if (card.scrollIntoView) card.scrollIntoView({ behavior: "smooth", block: "center" });
-        }
-        try {
-          var pn = localStorage.getItem("dokudamiPlayerName");
-          if (pn && nameInput && !nameInput.value) nameInput.value = pn;
-        } catch (e) {}
-        if (nameInput && nameInput.focus) nameInput.focus();
-        setRoomStatus("招待が届いてるよ。名前を入れて「部屋に入る」を押してね（1回だけ押してね）");
+        // 登録情報がない（プライベートブラウズ等）場合は参加モーダルを出す
+        showInviteJoinModal(pendingInvite, function () {
+          var card = document.getElementById("roomCard");
+          if (card) card.hidden = false;
+          setRoomStatus("招待から部屋に入ったよ！");
+          renderPanel();
+        });
       }
       return;
     }
@@ -1122,7 +1187,6 @@
     if (invRoom && invKey) {
       pendingInvite = { room_code: invRoom.toUpperCase(), invite_token: invKey };
       if (codeInput) codeInput.value = pendingInvite.room_code;
-      openInviteModal();
       // 参加済みの部屋なら、保存先キーからモードが分かるのでそのまま移動する
       var joinedMode = null;
       ["life", "job"].forEach(function (m) {
@@ -1135,12 +1199,17 @@
         return;
       }
       if (savedUser && savedUser.name) {
+        openInviteModal();
         setRoomStatus("招待から部屋に入ってるよ……");
         join(pendingInvite.room_code, savedUser.name, { inviteToken: invKey })
           .then(function (state) { goRoom(state); })
           .catch(function () { setRoomStatus("招待で入れなかったよ。合言葉で試してみてね"); });
       } else {
-        setRoomStatus("招待が届いてるよ。名前を入れて「部屋に入る」を押してね");
+        // 登録情報がない場合は参加モーダルで名前を入れて参加→ゲームページへ
+        showInviteJoinModal(pendingInvite, function (state) {
+          setRoomStatus("部屋に入れたよ！ゲームページへ移動するね");
+          goRoom(state);
+        });
       }
     }
   }
