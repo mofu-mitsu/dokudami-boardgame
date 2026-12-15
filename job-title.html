@@ -69,7 +69,14 @@
             <button class="room-mode-btn solo-goal-btn" type="button" data-solo-goal="easy" aria-pressed="false">行き過ぎてもOK</button>
           </div>
         </div>
-        <p class="small-note play-modal-note">選んだ設定は保存され、ゲーム中のサイドパネルからも変更できます。</p>
+        <div class="room-setting">
+          <span class="room-setting-label">盤面のマス</span>
+          <div class="room-mode-toggle" role="group" aria-label="盤面のマスを選ぶ">
+            <button class="room-mode-btn solo-random-btn selected" type="button" data-solo-random="on" aria-pressed="true">ランダム盤面</button>
+            <button class="room-mode-btn solo-random-btn" type="button" data-solo-random="off" aria-pressed="false">固定盤面</button>
+          </div>
+        </div>
+        <p class="small-note play-modal-note">選んだ設定は保存されます。ランダム盤面は遊ぶたびに中間マスがシャッフルされます（部屋対戦は常にランダム）。</p>
         <button class="primary-button play-start-btn" id="soloStartBtn" type="button">
           <i class="fa-solid fa-play" aria-hidden="true"></i> このルールでスタート！
         </button>

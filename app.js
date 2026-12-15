@@ -131,6 +131,15 @@
     try { localStorage.setItem("dokudamiRandomBoard", on ? "on" : "off"); } catch (e) {}
     return !!on;
   }
+  // ドクダミすごろく（job版）用ランダム盤面設定（life版とは別キー、デフォルトON）
+  function jobRandomBoardEnabled() {
+    try { return localStorage.getItem("dokudamiJobRandomBoard") !== "off"; }
+    catch (e) { return true; }
+  }
+  function setJobRandomBoardEnabled(on) {
+    try { localStorage.setItem("dokudamiJobRandomBoard", on ? "on" : "off"); } catch (e) {}
+    return !!on;
+  }
   function bounceBack(pos, last) { return pos>last ? last-(pos-last) : pos; }
   // ゴール着地計算。部屋モードでは部屋設定（goal_rule）に従い、
   // ソロプレイでは保存された soloGoalRule（既定は "exact"）に従う。
@@ -256,6 +265,81 @@
     ["GOAL","🏁","真のゴール",""]
   ];
   const jobBoardSpaces = uraMode ? jobSpacesUra : jobSpaces;
+  // ==== job版ランダム盤面 ====
+  // 中間マス（START/GOAL除く21マス）の並びだけシャッフルする。
+  // 効果は全て相対移動（+1/-1/+2/-3/1回休み）で絶対位置参照がないため、並び替えで壊れない。
+  // ソロ: 並び順を localStorage に保存し、再開時は同じ盤面。新規開始/リセットで引き直す。
+  // 部屋: 設定をサーバー同期できないため常にランダムとし、部屋コードをシードに
+  //       決定的シャッフルすることで全クライアントで同じ盤面にする。
+  function jobSeededShuffle(arr, seedStr) {
+    let h = 2166136261;
+    for (let i = 0; i < seedStr.length; i++) { h ^= seedStr.charCodeAt(i); h = Math.imul(h, 16777619); }
+    let a = h >>> 0;
+    const rand = () => { // mulberry32
+      a = (a + 0x6D2B79F5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    const out = arr.slice();
+    for (let i = out.length - 1; i > 0; i--) {
+      const j = Math.floor(rand() * (i + 1));
+      const t = out[i]; out[i] = out[j]; out[j] = t;
+    }
+    return out;
+  }
+  function jobRoomCode() {
+    try {
+      const v = (typeof roomView === "function") ? roomView() : null;
+      if (v && v.active && v.room_code) return String(v.room_code).toUpperCase();
+    } catch (e) {}
+    try {
+      const s = window.DokudamiRoom && window.DokudamiRoom.getSession && window.DokudamiRoom.getSession("job");
+      if (s && s.room_code) return String(s.room_code).toUpperCase();
+    } catch (e) {}
+    try {
+      const p = new URLSearchParams(location.search);
+      if (p.get("room") && p.get("key")) return p.get("room").toUpperCase();
+    } catch (e) {}
+    return "";
+  }
+  function jobRandomBoardKey() { return "dokudamiJobRandomBoardOrder:" + (uraMode ? "ura" : "normal"); }
+  function newJobRandomBoard() {
+    const mid = jobBoardSpaces.slice(1, -1).map((s) => s[0]);
+    for (let i = mid.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const t = mid[i]; mid[i] = mid[j]; mid[j] = t;
+    }
+    try { localStorage.setItem(jobRandomBoardKey(), JSON.stringify(mid)); } catch (e) {}
+    jobSpacesCache = null;
+  }
+  let jobSpacesCache = null;
+  function jobSpacesNow() {
+    const code = jobRoomCode();
+    const key = code ? "room:" + code : (jobRandomBoardEnabled() ? "solo-random" : "fixed");
+    if (jobSpacesCache && jobSpacesCache.key === key && key !== "solo-random") return jobSpacesCache.spaces;
+    let spaces;
+    if (code) {
+      const mid = jobSeededShuffle(jobBoardSpaces.slice(1, -1), "job:" + (uraMode ? "ura:" : "") + code);
+      spaces = [jobBoardSpaces[0]].concat(mid, [jobBoardSpaces[jobBoardSpaces.length - 1]]);
+    } else if (jobRandomBoardEnabled()) {
+      let names = null;
+      try { names = JSON.parse(localStorage.getItem(jobRandomBoardKey()) || "null"); } catch (e) { names = null; }
+      const byName = {};
+      jobBoardSpaces.forEach((s) => { byName[s[0]] = s; });
+      if (!Array.isArray(names) || names.length !== jobBoardSpaces.length - 2 || names.some((n) => !byName[n])) {
+        newJobRandomBoard();
+        try { names = JSON.parse(localStorage.getItem(jobRandomBoardKey()) || "null"); } catch (e) { names = null; }
+      }
+      spaces = [jobBoardSpaces[0]].concat((names || []).map((n) => byName[n]), [jobBoardSpaces[jobBoardSpaces.length - 1]]);
+      if (spaces.length !== jobBoardSpaces.length) spaces = jobBoardSpaces;
+    } else {
+      spaces = jobBoardSpaces;
+    }
+    jobSpacesCache = { key: key, spaces: spaces };
+    return spaces;
+  }
   const lifeSpaces = [
     ["START","🌱","人生スタート"],["趣味","🎨","好きな趣味を満喫"],["おこづかい","🪙","臨時収入ゲット"],["お買い物","🛍️","欲しかったものを購入"],["休日","🌷","のんびり休息"],["新しい出会い","🐾","素敵な出会い"],["ラッキー","🍀","思いがけない幸運"],["お仕事","💼","新しいことに挑戦"],["ごほうび","🍰","自分にごほうび"],["GOAL","🏁","自分らしい人生！"]
   ];
@@ -2193,7 +2277,7 @@
     });
   }
   function updateJob() {
-    renderBoard("jobBoard",jobBoardSpaces,job.position,jobPath);
+    renderBoard("jobBoard",jobSpacesNow(),job.position,jobPath);
     const last=jobLast();
     if($("positionText"))$("positionText").textContent=job.position===0?"START / 0":job.position===last?`GOAL / ${last}`:`マス ${job.position} / ${last}`;
     if($("progressBar"))$("progressBar").style.width=(job.position/last*100)+"%";
@@ -2211,7 +2295,7 @@
     if($("rollButton"))$("rollButton").disabled=true;
   }
   function finishJobSpace() {
-    const s=jobBoardSpaces[job.position];
+    const s=jobSpacesNow()[job.position];
     const eff=s[3];
     if(job.position===jobLast()){goalJobEvent();const g=goalTexts();openMission(g[0],g[1],"","goal");return;}
     if(eff==="roulette"){setJobEvent(s[0],s[2]);showRoulette();return;}
@@ -2313,6 +2397,7 @@
   function performJobReset() {
     if(roomActive()){if($("turnStatus"))$("turnStatus").textContent="部屋モード中は最初からにはできないよ";return;}
     if(job.busy)return;
+    if(jobRandomBoardEnabled())newJobRandomBoard();
     job.position=0;job.skip=false;job.rolls=0;updateJob();
     const d=$("dice");if(d)d.style.transform=diceTransforms[0];
     if($("turnStatus"))$("turnStatus").textContent="スタート地点から出発！";
@@ -3307,7 +3392,8 @@
       b.setAttribute("aria-pressed",on?"true":"false");
     });
     document.querySelectorAll(".solo-random-btn").forEach((b)=>{
-      const on=(b.getAttribute("data-solo-random")==="on")===randomBoardEnabled();
+      const enabled=currentPlayMode()==="job"?jobRandomBoardEnabled():randomBoardEnabled();
+      const on=(b.getAttribute("data-solo-random")==="on")===enabled;
       b.classList.toggle("selected",on);
       b.setAttribute("aria-pressed",on?"true":"false");
     });
@@ -3602,6 +3688,13 @@
     btn.addEventListener("click",()=>{
       if(roomActive()||roomLinkPending())return;
       const on=btn.getAttribute("data-solo-random")==="on";
+      if(currentPlayMode()==="job"){
+        if(on===jobRandomBoardEnabled()){updateSoloRulePanel();return;}
+        setJobRandomBoardEnabled(on);
+        updateSoloRulePanel();
+        if($("jobBoard"))performJobReset();
+        return;
+      }
       if(on===randomBoardEnabled()){updateSoloRulePanel();return;}
       setRandomBoardEnabled(on);
       updateSoloRulePanel();
@@ -3707,6 +3800,7 @@
         setPlayerName($("soloPlayerName")?$("soloPlayerName").value:"");
         try{localStorage.setItem("dokudamiLifeFresh","1");}catch(e){}
       }
+      if(mode==="job"){ try{localStorage.setItem("dokudamiJobFresh","1");}catch(e){} }
       setSoloGoalRule(selGoal,mode);
       if(mode==="life"&&npcPanel&&window.NpcSolo&&window.NPC_ROSTER){
         if(soloPanel)soloPanel.hidden=true;
@@ -3781,7 +3875,15 @@
       // 部屋セッションがあるときは単独の続きからは始めない
       // （自分の位置は部屋の状態から applyRoomState が初回同期する）。
       const inRoom=window.DokudamiRoom&&window.DokudamiRoom.getSession&&window.DokudamiRoom.getSession(_mode);
-      if(!inRoom&&!hasRoomLink){
+      let jobFresh=false;
+      if(_mode==="job"&&!inRoom&&!hasRoomLink){
+        try{jobFresh=localStorage.getItem("dokudamiJobFresh")==="1";localStorage.removeItem("dokudamiJobFresh");}catch(e){}
+        if(jobFresh){
+          if(jobRandomBoardEnabled())newJobRandomBoard();
+          job.position=0;job.skip=false;job.rolls=0;updateJob();
+        }
+      }
+      if(!inRoom&&!hasRoomLink&&!jobFresh){
         window.DokudamiSave.restore(_mode,(st)=>{
           if(_mode==="job"){job.position=Math.max(0,Math.min(jobLast(),st.position|0));job.skip=!!st.skip;updateJob();}
           else if(npcGame.freshPending||soloFreshPending){
